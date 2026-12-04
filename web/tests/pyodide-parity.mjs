@@ -48,6 +48,18 @@ const convertWorkerResult = runInNewContext(
   `${await readFile(new URL("../public/pyodide-worker.js", import.meta.url), "utf8")}\nconvertResult;`,
   { self: { location: { protocol: "https:" } } },
 );
+const goreRequest = { entitlement: proEntitlement, mode: "geometry", terminal: "ramp", terminal_speed: 45, project_limit: 5,
+  mainline: { station: "105+25", settings: { alignment_type: "tangent", roadway: "two_way", lane_widths: [12, 12] } },
+  ramp: { station: "10+00", settings: { ...aashtoInputs, roadway: "one_way", initial_section: "single_slope",
+    initial_slope: 0.02, lane_widths: [12], rotation_axis: "left_edge", speed: 45, radius: 700, e_manual: "" } },
+};
+const gore = browser("gore_cross_slope", goreRequest);
+assert.deepEqual(gore, native("gore_cross_slope", goreRequest));
+assert.ok(Math.abs(gore.difference_pp - 7.6) < 1e-9);
+assert.equal(gore.meets_project_limit, false);
+pyodide.globals.set("gore_payload", JSON.stringify(goreRequest));
+const goreWorkerResult = structuredClone(convertWorkerResult(pyodide.runPython('super_service.dispatch_safe("gore_cross_slope", gore_payload)')));
+assert.deepEqual(JSON.parse(JSON.stringify(goreWorkerResult.result)), gore);
 for (const profile of ["mdot", "tdot", "aashto"]) {
   const request = {entitlement:proEntitlement, radius_1:4000, radius_2:3000,
     inputs:{criteria_profile:profile, speed:65, area:"rural", runoff_tangent_percent:50,

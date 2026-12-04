@@ -266,6 +266,7 @@ def parse_landxml(content: str, filename: str = "alignment.xml", alignment_index
             "filename": source["filename"],
             "alignment_name": data.alignment_name,
             "start_station": data.start_station,
+            "start_station_label": Super.station_input_label(data.start_station, data.station_equations, data.station_range()),
             "alignment_length": data.alignment_length,
             "linear_unit": data.linear_unit,
             "coordinate_system": super_landxml.coordinate_system_summary(data.coordinate_system),
@@ -510,6 +511,10 @@ def dispatch(operation: str, payload_json: str = "{}") -> Any:
         require_capability(entitlement, required_capability)
     if operation in {"required_spiral_lengths", "required_reverse_tangent"}:
         require_profile_access(entitlement, normalize_profile_id(payload.get("inputs", {}).get("criteria_profile")))
+    if operation == "gore_cross_slope":
+        require_profile_access(entitlement, AASHTO_PROFILE_ID)
+        if payload.get("mode") == "geometry" and any(payload.get(side, {}).get("landxml") for side in ("mainline", "ramp")):
+            require_capability(entitlement, Capability.LANDXML_WORKFLOWS)
     if operation.startswith("export_") and any(
         c.get("results", {}).get("result_type") in {"reverse_tangent_check", "reverse_curve_length_check"}
         for c in payload.get("curves", [])
@@ -529,6 +534,7 @@ def dispatch(operation: str, payload_json: str = "{}") -> Any:
         "required_spiral_lengths": lambda: required_spiral_lengths(payload.get("inputs", {})),
         "required_reverse_tangent": lambda: __import__("super_reverse").required_reverse_tangent(
             payload.get("inputs", {}), payload.get("radius_1"), payload.get("radius_2")),
+        "gore_cross_slope": lambda: __import__("super_gore").check(payload),
         "import_aashto_workbook": lambda: __import__("aashto_criteria").import_workbook(payload["content_base64"]),
         "present_results": lambda: present_results(
             payload["results"], payload.get("direction", "left"), bool(payload.get("station_format", True))

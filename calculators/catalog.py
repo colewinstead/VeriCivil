@@ -35,6 +35,7 @@ _SUPER_MODULES = [
     "super_service.py",
     "super_transition.py",
     "super_reverse.py",
+    "super_gore.py",
     "super_ui.py",
 ]
 
