@@ -1,6 +1,7 @@
 "use client";
 
 import ControlIcon from "./ControlIcon";
+import GoreCrossSlopeCheck from "./GoreCrossSlopeCheck";
 import ReverseTangentResults from "./ReverseTangentResults";
 import { reverseTangentRequest } from "../lib/reverse-tangent";
 import { CASE_II_DEFAULTS, CaseIIInputs, CaseIIResults } from "./CaseIICarriageways";
@@ -184,6 +185,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
   const lengthCheckMode = !!inputs.manual_spiral_length_check && String(inputs.criteria_profile).startsWith("aashto") && !landxml;
   const reverseTangentMode = !!inputs.manual_reverse_tangent_check && !landxml;
   const adviceMode = lengthCheckMode || reverseTangentMode;
+  const [goreOpen, setGoreOpen] = useState(false);
   const [landxmlPreset, setLandxmlPreset] = useState(0);
   const [allowLandxmlRetention, setAllowLandxmlRetention] = useState(false);
   const [retentionReady, setRetentionReady] = useState(false);
@@ -897,6 +899,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
     const loaded = await run("Opening project", () => call("project_load", { content }));
     if (!loaded) return;
     if (dirty && !window.confirm("Replace the current unsaved working project?")) return false;
+    setGoreOpen(false);
     const restoredInputs = { ...INITIAL_INPUTS, ...(loaded.project.vars || {}) };
     const restoredCurves = loaded.project.curves || [];
     const drafts = { shared: restoredInputs.landxml_shared_inputs || { ...restoredInputs }, curves: {
@@ -959,6 +962,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
 
   const loadSampleCalculation = () => {
     if (dirty && !window.confirm("Replace the current unsaved workspace with the synthetic sample calculation?")) return;
+    setGoreOpen(false);
     setInputs({
       ...INITIAL_INPUTS,
       project_name: "Synthetic free sample",
@@ -985,6 +989,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
   const newProject = () => {
     if (recovery) { setError("Restore or discard the recovery snapshot first."); return; }
     if (dirty && !window.confirm("Discard the unsaved working project?")) return;
+    setGoreOpen(false);
     void desktop?.newProject().catch(reason => setError(String(reason)));
     setLandxmlInputs({ shared: {}, curves: {} }); setInputScope("selected");
     setInputs(INITIAL_INPUTS); setCalculation(null); setCurves([]); setReverseCurvePairs([]); setLandxml(null); setLandxmlPreset(0); setSelectedCurve(-1); setExcludedCurveIndexes([]);
@@ -1221,6 +1226,8 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
 
       {(error || notice) && <div className={`toast ${error ? "error" : "notice"}`} role="alert"><strong>{error ? "Action needed" : "Complete"}</strong><span>{error || notice}</span><button aria-label="Dismiss message" onClick={() => { setError(""); setNotice(""); }}><ControlIcon name="close" /></button></div>}
 
+      {goreOpen && isAashto ? <GoreCrossSlopeCheck call={call} close={() => setGoreOpen(false)}
+        ready={runtime === "ready"} projectXml={landxml?.source} requestLandxml={() => requestCapability(CAPABILITIES.landxml)} /> : <>
       <div className="workspace">
         <aside className="panel project-panel">
           <div className="panel-heading"><div><p className="step">01</p><h2>Project</h2></div>{dirty && <span className="dirty">Unsaved</span>}</div>
@@ -1289,7 +1296,10 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
           <div className="form-grid">{input("alignment_name", "Alignment name")}{input("curve_name", "Curve name")}
             <label className="field full"><span>Governing standard</span><select value={activeProfileId} onChange={(e) => updateCriteriaProfile(e.target.value)}>{manifest?.criteria_profiles?.map((profile: Dict) => <option value={profile.profile_id} key={profile.profile_id}>{profile.governing_authority} · {profile.revision}{!profile.profile_id.startsWith("mdot") && !allows(entitlement, CAPABILITIES.allDotProfiles) ? " · Pro" : ""}</option>)}</select><small>{activeProfile?.profile_name}</small></label>
             <label className="field"><span>{reverseTangentMode ? "First curve direction" : "Curve direction"}</span><select value={inputs.curve_direction} onChange={(e) => update("curve_direction", e.target.value)}><option value="left">Left</option><option value="right">Right</option></select></label>
-            {!landxml && <label className="field"><span>Manual calculation</span><select value={reverseTangentMode ? "reverse" : lengthCheckMode ? "lengths" : "transitions"} onChange={e=>updateInputs({manual_reverse_tangent_check:e.target.value === "reverse", manual_spiral_length_check:e.target.value === "lengths", ...(e.target.value === "reverse" ? {alignment_type:"circular", case_ii_geometry_mode:"shared_corridor"} : {})})}><option value="transitions">Transition stations</option>{isAashto && <option value="lengths">Required spiral lengths</option>}<option value="reverse">Required reverse-curve tangent</option></select><small>{reverseTangentMode ? "Two opposite circular curves. Automatic rates and lengths; no stations or LandXML required." : lengthCheckMode ? "Check minimum lengths without TS/ST. PC/PT are optional curve references." : "Enter established curve and spiral stations."}</small></label>}
+            {(!landxml || isAashto) && <label className="field"><span>Manual calculation</span><select value={reverseTangentMode ? "reverse" : lengthCheckMode && !landxml ? "lengths" : "transitions"} onChange={e => {
+              if (e.target.value === "gore") { if (requestCapability(CAPABILITIES.allDotProfiles)) setGoreOpen(true); return; }
+              updateInputs({manual_reverse_tangent_check:e.target.value === "reverse", manual_spiral_length_check:e.target.value === "lengths", ...(e.target.value === "reverse" ? {alignment_type:"circular", case_ii_geometry_mode:"shared_corridor"} : {})});
+            }}><option value="transitions">Transition stations</option>{!landxml && isAashto && <option value="lengths">Required spiral lengths</option>}{!landxml && <option value="reverse">Required reverse-curve tangent</option>}{isAashto && <option value="gore">Gore Cross-Slope Check</option>}</select><small>{reverseTangentMode ? "Two opposite circular curves. Automatic rates and lengths; no stations or LandXML required." : lengthCheckMode ? "Check minimum lengths without TS/ST. PC/PT are optional curve references." : "Enter established curve and spiral stations."}</small></label>}
             {isAashto && !adviceMode && <label className="field"><span>Existing alignment type</span><select value={inputs.alignment_type} onChange={e=>update("alignment_type",e.target.value)}><option value="circular">Circular curve</option><option value="spiral">Spiral–circular–spiral</option></select></label>}
             {isAashto && !adviceMode && inputs.alignment_type === "spiral" && input("ts","TS station",true)}
             {!reverseTangentMode && <>{input("pc", !adviceMode && inputs.alignment_type === "spiral" ? "SC station" : "PC station", !lengthCheckMode)}{input("pt", !adviceMode && inputs.alignment_type === "spiral" ? "CS station" : "PT station",isAashto && !lengthCheckMode)}</>}
@@ -1369,6 +1379,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
 
       <section className="exports panel"><div><p className="step">04</p><h2>Review & export {proChip(CAPABILITIES.pdfReports)}</h2><p>{desktop ? "Save the recorded results through a native file dialog." : "Exports use the same recorded calculation results shown above. Supported browsers open a Save dialog; others use Downloads."}</p></div><div className="crs-status"><span>Overlay coordinates</span><strong>{landxml?.summary?.coordinate_system?.display_name || "Select LandXML to detect"}</strong><small>DXF preserves the LandXML XY coordinates without reprojection.</small></div><div className="export-buttons"><button onClick={() => performExport("export_pdf", "pdf", "application/pdf")}>PDF report {proChip(CAPABILITIES.pdfReports)}</button><button disabled={!!result?.carriageways || curves.some(curve => curve.results?.carriageways)} title={isCaseII ? "Case II ORD mapping is not validated; use PDF or DXF." : undefined} onClick={() => performExport("export_ord_csv", "csv", "text/csv")}>ORD CSV {proChip(CAPABILITIES.ordCsv)}</button><button className="primary" onClick={() => performExport("export_overlay_dxf", "dxf", "application/dxf")}>Overlay DXF {proChip(CAPABILITIES.overlayDxf)}</button></div></section>
 
+      </>}
       {(!desktop || desktopBranding?.showFooter !== false) && <footer><p><strong>Engineering aid.</strong> The licensed professional responsible for the project must independently verify criteria, inputs, stationing, coordinate systems, results, and deliverables against governing standards and project requirements.</p><p>{desktop ? "Free desktop · Local files · Offline processing" : `${entitlement.plan === "free" ? "Free without account" : `${entitlement.plan.toUpperCase()} access`} · Local files · Browser processing`}{(!desktop || desktopBranding?.legalDisclosure !== "") && <span className="legal-disclosure">{desktopBranding?.legalDisclosure ?? "VeriCivil is a brand of CW Aerial Media LLC."}</span>}</p></footer>}
     </main>
   );

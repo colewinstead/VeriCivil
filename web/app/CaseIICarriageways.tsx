@@ -9,9 +9,9 @@ export const CASE_II_DEFAULTS = Object.fromEntries(["left", "right"].map(side =>
   acknowledge_spiral_override: false, e_manual: "", Lr_manual: "", Lt_manual: "",
 }]));
 
-export function CaseIIInputs({ value, settings, result, onChange, onSettingsChange, speeds, spiral, lengthsOnly, reverseTangent = false }: {
+export function CaseIIInputs({ value, settings, result, onChange, onSettingsChange, speeds, spiral, lengthsOnly, reverseTangent = false, allowMixedGeometry = false }: {
   value: Dict; settings: Dict; result?: Dict; onChange: (changes: Dict) => void; onSettingsChange: (changes: Dict) => void;
-  speeds: string[]; spiral: boolean; lengthsOnly: boolean; reverseTangent?: boolean;
+  speeds: string[]; spiral: boolean; lengthsOnly: boolean; reverseTangent?: boolean; allowMixedGeometry?: boolean;
 }) {
   const derived = reverseTangent || settings.case_ii_geometry_mode === "shared_corridor";
   const coordinated = settings.case_ii_placement_mode === "coordinated";
@@ -51,13 +51,14 @@ export function CaseIIInputs({ value, settings, result, onChange, onSettingsChan
         {field("pivot_offset", "Pivot baseline offset (ft)", derived || !lengthsOnly)}
         <label className="field"><span>Initial slope (%) <b>*</b></span><input aria-label={`${side} carriageway initial slope`} type="number" min="1.5" max="2" step="0.1" value={["", "-"].includes(String(inputs.initial_slope)) ? "" : Math.abs(Number(inputs.initial_slope)) * 100} onChange={event => update("initial_slope", `${negative ? "-" : ""}${event.target.value === "" ? "" : Math.abs(Number(event.target.value)) / 100}`)} /></label>
         <label className="field"><span>Initial drainage</span><select aria-label={`${side} carriageway initial drainage`} value={negative ? "left" : "right"} onChange={event => update("initial_slope", `${event.target.value === "left" ? "-" : ""}${["", "-"].includes(String(inputs.initial_slope)) ? "" : Math.abs(Number(inputs.initial_slope))}`)}><option value="left">Drains left</option><option value="right">Drains right</option></select></label>
-        {!lengthsOnly && (spiral ? <>
+        {!lengthsOnly && (spiral || allowMixedGeometry) && <>
           <label className="field full"><span>Runout placement</span><select aria-label={`${side} carriageway runout placement`} value={inputs.runout_placement} onChange={event => update("runout_placement", event.target.value)}><option value="on_tangent">On tangent</option><option value="in_spiral">In spiral</option></select></label>
           <label className="check full"><input type="checkbox" checked={!!inputs.acknowledge_spiral_override} onChange={event => update("acknowledge_spiral_override", event.target.checked)} />Acknowledge project-specific spiral placement and zero-slope drainage review.</label>
-        </> : !coordinated && <>
+        </>}
+        {!lengthsOnly && !spiral && !coordinated && <>
           <label className="field"><span>Circular placement basis</span><select aria-label={`${side} carriageway placement basis`} value={inputs.circular_placement_basis} onChange={event => update("circular_placement_basis", event.target.value)}><option value="runoff">Runoff only</option><option value="runoff_runout">Runoff + runout</option></select></label>
           {field("runoff_tangent_percent", `${inputs.circular_placement_basis === "runoff_runout" ? "Total transition" : "Runoff"} on tangent (%)`)}
-        </>)}
+        </>}
       </div>{!reverseTangent && <details><summary>Carriageway overrides</summary><div className="form-grid">{field("e_manual", "Manual e (decimal)", false)}{field("Lr_manual", "Runoff Lr (ft)", false)}{field("Lt_manual", "Runout Lt (ft)", false)}</div></details>}</fieldset>;
     })}</div>
     <p className="helper">Uniform slope per carriageway, travel lanes only. {derived ? "Constant pavement offsets derive the design radii; no new carriageway alignment is constructed." : "Design radii are engineer-entered; the pavement reference is not inferred."} Shoulders and separate carriageway alignments are outside this model.</p>

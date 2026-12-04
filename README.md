@@ -31,6 +31,8 @@ To explore without project data, open the workspace and choose **Load synthetic 
 
 For a station-free spacing check, choose **Manual calculation → Required reverse-curve tangent**. Enter two radii, design speed and shared roadway settings using MDOT, TDOT or AASHTO. AASHTO retains explicit project placement; Case II uses baseline radii and pavement offsets. Results show the space for independent superelevation transitions and, where eligible, the existing MDOT linked-reversal project-rule alternative. Signing, sight distance, drainage, arc-length adequacy and a complete agency minimum are not evaluated. This on-screen advice does not create stationed curves or engineering exports.
 
+With **AASHTO 2018**, choose **Manual calculation → Gore Cross-Slope Check** to compare the two adjacent travel lanes at a ramp terminal or a freeway fork. Enter the slopes directly, or have the app calculate them at a paired mainline and ramp station from typed geometry, one LandXML with two alignments, or separate LandXML files. The check reports the difference in percentage points, applicable Table 9-18 guidance, and the comparison with an optional project limit. See the [gore check workflow](docs/AASHTO_2018.md#gore-cross-slope-check).
+
 <details>
 <summary>View an example calculation report</summary>
 
