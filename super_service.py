@@ -91,6 +91,8 @@ _OPERATION_CAPABILITIES = {
     "coordinate_reverse_curves": Capability.MULTI_CURVE_PROJECTS,
     "corridor_qa": Capability.LANDXML_WORKFLOWS,
     "plan_view": Capability.LANDXML_WORKFLOWS,
+    "gore_geometry": Capability.LANDXML_WORKFLOWS,
+    "gore_edge_alignments": Capability.LANDXML_WORKFLOWS,
     "project_load": Capability.PROJECT_FILES,
     "project_save": Capability.PROJECT_FILES,
     "export_ord_csv": Capability.ORD_CSV_EXPORT,
@@ -511,9 +513,9 @@ def dispatch(operation: str, payload_json: str = "{}") -> Any:
         require_capability(entitlement, required_capability)
     if operation in {"required_spiral_lengths", "required_reverse_tangent"}:
         require_profile_access(entitlement, normalize_profile_id(payload.get("inputs", {}).get("criteria_profile")))
-    if operation == "gore_cross_slope":
+    if operation in {"gore_cross_slope", "gore_geometry", "gore_edge_alignments"}:
         require_profile_access(entitlement, AASHTO_PROFILE_ID)
-        if payload.get("mode") == "geometry" and any(payload.get(side, {}).get("landxml") for side in ("mainline", "ramp")):
+        if operation == "gore_cross_slope" and payload.get("mode") == "geometry" and any(payload.get(side, {}).get("landxml") for side in ("mainline", "ramp")):
             require_capability(entitlement, Capability.LANDXML_WORKFLOWS)
     if operation.startswith("export_") and any(
         c.get("results", {}).get("result_type") in {"reverse_tangent_check", "reverse_curve_length_check"}
@@ -535,6 +537,11 @@ def dispatch(operation: str, payload_json: str = "{}") -> Any:
         "required_reverse_tangent": lambda: __import__("super_reverse").required_reverse_tangent(
             payload.get("inputs", {}), payload.get("radius_1"), payload.get("radius_2")),
         "gore_cross_slope": lambda: __import__("super_gore").check(payload),
+        "gore_geometry": lambda: __import__("super_gore_geometry").geometry(payload),
+        "gore_edge_alignments": lambda: {
+            "source": super_project.make_landxml_source(payload["filename"], payload["content"]),
+            "alignments": super_landxml.landxml_alignment_names(payload["content"]),
+        },
         "import_aashto_workbook": lambda: __import__("aashto_criteria").import_workbook(payload["content_base64"]),
         "present_results": lambda: present_results(
             payload["results"], payload.get("direction", "left"), bool(payload.get("station_format", True))

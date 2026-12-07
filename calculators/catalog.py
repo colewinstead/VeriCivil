@@ -36,6 +36,7 @@ _SUPER_MODULES = [
     "super_transition.py",
     "super_reverse.py",
     "super_gore.py",
+    "super_gore_geometry.py",
     "super_ui.py",
 ]
 

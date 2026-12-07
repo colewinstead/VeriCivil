@@ -386,7 +386,7 @@ class LandXMLData:
         return records
 
 
-def _parse_landxml_root(root: ET.Element, source_name: str, alignment_index: int = 0) -> LandXMLData:
+def _parse_landxml_root(root: ET.Element, source_name: str, alignment_index: int = 0, *, strict_geometry=False) -> LandXMLData:
     file_path = Path(source_name)
 
     alignments = root.findall(".//lx:Alignment", NS)
@@ -416,6 +416,12 @@ def _parse_landxml_root(root: ET.Element, source_name: str, alignment_index: int
 
     for child in list(coord_geom):
         tag = child.tag.rsplit("}", 1)[-1]
+        if strict_geometry:
+            if tag not in {"Line", "Curve", "Spiral"}:
+                raise ValueError(f"Unsupported LandXML geometry element: {tag}.")
+            points = ("Start", "End", "Center") if tag == "Curve" else ("Start", "End")
+            if any(len((child.findtext(f"lx:{point}", namespaces=NS) or "").split()) < 2 for point in points):
+                raise ValueError(f"LandXML {tag} is missing required XY coordinates.")
         if tag == "Line":
             line = LineSegment(
                 start=_parse_point(child.findtext("lx:Start", namespaces=NS, default="0 0 0")),
@@ -546,13 +552,24 @@ def _parse_landxml_root(root: ET.Element, source_name: str, alignment_index: int
     )
 
 
-def parse_landxml_text(content: str, source_name: str = "alignment.xml", alignment_index: int = 0) -> LandXMLData:
-    """Parse LandXML already held in memory, as required by browser clients."""
+def _read_landxml_text(content):
     try:
-        root = ET.fromstring(content)
+        return ET.fromstring(content)
     except ET.ParseError as exc:
         raise ValueError(f"The LandXML is not valid XML (line {exc.position[0]}, column {exc.position[1]}).") from exc
-    return _parse_landxml_root(root, source_name, alignment_index)
+
+
+def landxml_alignment_names(content):
+    alignments = _read_landxml_text(content).findall(".//lx:Alignment", NS)
+    if not alignments:
+        raise ValueError("No Alignment node found in LandXML.")
+    return [{"alignment_index": index, "alignment_name": node.get("name") or "Unnamed alignment"}
+            for index, node in enumerate(alignments)]
+
+
+def parse_landxml_text(content: str, source_name: str = "alignment.xml", alignment_index: int = 0, *, strict_geometry=False) -> LandXMLData:
+    """Parse LandXML already held in memory, as required by browser clients."""
+    return _parse_landxml_root(_read_landxml_text(content), source_name, alignment_index, strict_geometry=strict_geometry)
 
 
 def load_landxml(path: str | Path, alignment_index: int = 0) -> LandXMLData:

@@ -340,6 +340,84 @@ original.start().then(async (window) => {
     await writeFile(path.join(process.env.VERICIVIL_CAPTURE_DIR,'reverse-tangent-ramp.png'),(await window.capturePage()).toPNG());
   }
   console.log('PASS: station-free reverse tangent UI covers MDOT, TDOT, AASHTO, Case II and ramps; stale advice clears and station fields stay hidden.');
+  const goreXml = execFileSync(python, ['-c', [
+    'from test_super_gore_geometry import alignment, document, line, synthetic_alignment',
+    'spiral = synthetic_alignment(200,300,"right")[0].split("<Alignments>")[1].split("</Alignments>")[0]',
+    'print(document(alignment("Mainline",line(0,-12,1800,-12),10000),spiral))',
+  ].join('; ')], { cwd: root, encoding: 'utf8' });
+  const goreEval = program => window.webContents.executeJavaScript(program);
+  const waitGore = async program => {
+    for (let attempt = 0; attempt < 200; attempt++) {
+      if (await goreEval('Boolean(' + program + ')')) return;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    throw new Error('Gore state missing: ' + program + '\n' + await goreEval('document.querySelector(".gore-workspace")?.innerText'));
+  };
+  await setReverseField('Manual calculation', 'gore');
+  await waitGore('document.querySelector(".gore-workspace")');
+  await goreEval(`window.goreField = (title, value, parent = '.gore-workspace') => {
+    const label = Array.from(document.querySelector(parent).querySelectorAll('label')).find(item => item.querySelector('span')?.textContent.startsWith(title));
+    const field = label?.querySelector('input,select');
+    if (!field) throw new Error('Missing gore field: ' + title);
+    const proto = field.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(field, value);
+    field.dispatchEvent(new Event(field.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+  }; window.goreClick = text => [...document.querySelectorAll('.gore-workspace button')].find(button => button.textContent.trim() === text).click(); undefined`);
+  const goreField = (...args) => goreEval('goreField(...' + JSON.stringify(args) + '); undefined');
+  const goreClick = label => goreEval('goreClick(' + JSON.stringify(label) + '); undefined');
+  const mainlineRoad = '.gore-roads > fieldset:nth-child(1)';
+  const rampRoad = '.gore-roads > fieldset:nth-child(2)';
+  await goreField('Method', 'geometry');
+  await goreEval(`(() => {
+    const data = new DataTransfer();
+    data.items.add(new File([${JSON.stringify(goreXml)}], 'gore.xml', { type: 'application/xml' }));
+    const field = document.querySelector('input[aria-label="Open Mainline LandXML"]');
+    field.files = data.files;
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await waitGore('[...document.querySelectorAll("button")].some(button => button.textContent === "Use other roadway’s file")');
+  await goreClick('Use other roadway’s file');
+  await waitGore('[...document.querySelectorAll(".gore-roads label span")].filter(span => span.textContent.startsWith("Alignment ·")).length === 2');
+  await goreField('Alignment ·', '1', rampRoad);
+  await waitGore(`document.querySelector('${rampRoad} label:last-child') && [...document.querySelectorAll('${rampRoad} label span')].some(span => span.textContent === 'Runout Placement')`);
+  assert.deepEqual(await goreEval(`(() => {
+    const label = [...document.querySelectorAll('${rampRoad} label')].find(label => label.querySelector('span')?.textContent === 'Runout Placement');
+    return [...label.querySelector('select').options].map(option => [option.text, option.value]);
+  })()`),
+    [['In Spiral', 'in_spiral'], ['In Tangent', 'on_tangent']]);
+  await goreField('Gore-facing lane edge', 'offset', mainlineRoad);
+  await goreField('Baseline to lane edge', '12', mainlineRoad);
+  await goreField('Gore-facing lane edge', 'offset', rampRoad);
+  await goreField('Baseline to lane edge', '0', rampRoad);
+  await waitGore('document.querySelector(".gore-tie-marker") && document.querySelector(".gore-plan").innerText.includes("105+00.000")');
+  assert.match(await goreEval('document.querySelector(".gore-plan").innerText'), /12\.000 ft LT/);
+  assert.equal(await goreEval(`document.querySelector('${rampRoad} input[placeholder="105+25"]').value`), '5+00.000');
+  await goreField('Design speed', '45', rampRoad);
+  await goreClick('Check cross slopes');
+  await waitGore('document.querySelector(".gore-difference")');
+  const goreViewBox = 'document.querySelector(".gore-plan .plan-canvas svg").getAttribute("viewBox")';
+  const oldGoreView = await goreEval(goreViewBox);
+  await goreClick('Focus tie');
+  await waitGore(goreViewBox + ' !== ' + JSON.stringify(oldGoreView));
+  if (process.env.VERICIVIL_CAPTURE_DIR) {
+    await goreEval('document.querySelector(".gore-plan").scrollIntoView({block:"start",behavior:"instant"});undefined');
+    await writeFile(path.join(process.env.VERICIVIL_CAPTURE_DIR, 'gore-plan-view.png'), (await window.capturePage()).toPNG());
+  }
+  await goreClick('Pick point');
+  await goreEval(`(() => {
+    const view = document.querySelector('.gore-plan .plan-canvas svg');
+    const selected = new DOMPoint(480, 0).matrixTransform(view.getScreenCTM());
+    view.dispatchEvent(new PointerEvent('pointerup', { bubbles:true, button:0, clientX:selected.x, clientY:selected.y }));
+  })()`);
+  await waitGore('document.querySelector(".gore-plan").innerText.includes("Picked point")');
+  const pickedStation = await goreEval(`document.querySelector('${mainlineRoad} input[placeholder="105+25"]').value`);
+  assert.ok(Math.abs(Number(pickedStation.replace('+', '')) - 10480) < 0.5, pickedStation);
+  await goreField('Tie station', '105+05', mainlineRoad);
+  assert.equal(await goreEval('!!document.querySelector(".gore-difference")'), false);
+  await goreClick('Show entered stations');
+  await waitGore('document.querySelector(".gore-plan").innerText.includes("Entered stations")');
+  await goreClick('Back to curve inputs');
+  console.log('PASS: offline gore viewer detects a tangent-mainline split, fills both stations, and supports picked and entered ties.');
   await window.webContents.executeJavaScript(`(() => {
     window.confirm = () => true;
     const original = Worker.prototype.postMessage;
