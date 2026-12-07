@@ -5,12 +5,10 @@ import ControlIcon from "./ControlIcon";
 /* Pyodide service responses are JSON dictionaries. */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-import { PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PointerEvent, useState } from "react";
+import { usePlanViewport } from "./plan-viewport";
 
 type Dict = Record<string, any>;
-type ViewBox = { x: number; y: number; width: number; height: number };
-type DragState = { startX: number; startY: number; view: ViewBox; screenToDrawing: DOMMatrix };
-
 function cadColor(aci: number) {
   return ({ 7: "#f2f2f2", 8: "#808080", 10: "#ff0000" } as Record<number, string>)[aci] || "#d8d8d8";
 }
@@ -28,105 +26,9 @@ function cadFontFamily(textStyle: string) {
   return 'Arial, "Liberation Sans", sans-serif';
 }
 
-function clientPointToDrawing(
-  svg: SVGSVGElement,
-  clientX: number,
-  clientY: number,
-  screenToDrawing?: DOMMatrix,
-) {
-  let inverse = screenToDrawing;
-  if (!inverse) {
-    const matrix = svg.getScreenCTM();
-    if (!matrix) return null;
-    inverse = matrix.inverse();
-  }
-  return new DOMPoint(clientX, clientY).matrixTransform(inverse);
-}
-
-function fittedView(plan: Dict): ViewBox {
-  const bounds = plan.bounds || {};
-  const width = Math.max(Number(bounds.max_x || 1) - Number(bounds.min_x || 0), 1);
-  const height = Math.max(Number(bounds.max_y || 1) - Number(bounds.min_y || 0), 1);
-  const padding = Math.max(width, height) * 0.06;
-  return {
-    x: Number(bounds.min_x || 0) - padding,
-    y: -Number(bounds.max_y || 1) - padding,
-    width: width + padding * 2,
-    height: height + padding * 2,
-  };
-}
-
 function PlanCanvas({ plan }: { plan: Dict }) {
-  const fitted = useMemo(() => fittedView(plan), [plan]);
-  const [view, setView] = useState<ViewBox>(fitted);
+  const { svgRef, viewBox, dragging, zoom, startPan, movePan, endPan, fit } = usePlanViewport(plan.bounds);
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
-  const [dragging, setDragging] = useState(false);
-  const svgRef = useRef<SVGSVGElement>(null);
-  const dragRef = useRef<DragState | null>(null);
-
-  const zoom = useCallback((factor: number, anchorX = 0.5, anchorY = 0.5) => {
-    const nextWidth = Math.min(fitted.width * 10, Math.max(fitted.width / 300, view.width * factor));
-    const nextHeight = Math.min(fitted.height * 10, Math.max(fitted.height / 300, view.height * factor));
-    setView({
-      x: view.x + (view.width - nextWidth) * anchorX,
-      y: view.y + (view.height - nextHeight) * anchorY,
-      width: nextWidth,
-      height: nextHeight,
-    });
-  }, [fitted, view]);
-
-  useEffect(() => {
-    const svg = svgRef.current;
-    if (!svg) return;
-    const wheelZoom = (event: WheelEvent) => {
-      event.preventDefault();
-      const point = clientPointToDrawing(svg, event.clientX, event.clientY);
-      if (!point) return;
-      zoom(
-        event.deltaY < 0 ? 0.78 : 1.28,
-        Math.max(0, Math.min(1, (point.x - view.x) / view.width)),
-        Math.max(0, Math.min(1, (point.y - view.y) / view.height)),
-      );
-    };
-    svg.addEventListener("wheel", wheelZoom, { passive: false });
-    return () => svg.removeEventListener("wheel", wheelZoom);
-  }, [view, zoom]);
-
-  const startPan = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return;
-    const svg = svgRef.current;
-    const matrix = svg?.getScreenCTM();
-    if (!svg || !matrix) return;
-    const screenToDrawing = matrix.inverse();
-    const start = clientPointToDrawing(svg, event.clientX, event.clientY, screenToDrawing);
-    if (!start) return;
-    setSelectedGroup(null);
-    event.currentTarget.setPointerCapture(event.pointerId);
-    dragRef.current = { startX: start.x, startY: start.y, view: { ...view }, screenToDrawing };
-    setDragging(true);
-  };
-
-  const movePan = (event: PointerEvent<HTMLDivElement>) => {
-    const drag = dragRef.current;
-    if (!drag) return;
-    const svg = svgRef.current;
-    if (!svg) return;
-    const point = clientPointToDrawing(svg, event.clientX, event.clientY, drag.screenToDrawing);
-    if (!point) return;
-    setView({
-      ...drag.view,
-      x: drag.view.x - (point.x - drag.startX),
-      y: drag.view.y - (point.y - drag.startY),
-    });
-  };
-
-  const endPan = (event: PointerEvent<HTMLDivElement>) => {
-    if (dragRef.current && event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-    dragRef.current = null;
-    setDragging(false);
-  };
 
   const selected = (plan.entities || []).find(
     (entity: Dict) => entity.preview?.group_id === selectedGroup,
@@ -138,9 +40,9 @@ function PlanCanvas({ plan }: { plan: Dict }) {
 
   return <div className="plan-layout">
     <div className="plan-frame">
-      <div className="plan-tools"><span>{plan.alignment_name} · {(plan.entities || []).length} CAD entities</span><button title="Zoom out" aria-label="Plan zoom out" onClick={() => zoom(1.28)}><ControlIcon name="minus" /></button><button title="Zoom in" aria-label="Plan zoom in" onClick={() => zoom(0.78)}><ControlIcon name="plus" /></button><button title="Fit drawing" onClick={() => setView(fitted)}>Fit</button></div>
-      <div className={`plan-canvas${dragging ? " dragging" : ""}`} onPointerDown={startPan} onPointerMove={movePan} onPointerUp={endPan} onPointerCancel={endPan}>
-        <svg ref={svgRef} viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`} role="img" aria-label="CAD model-space preview of the overlay DXF">
+      <div className="plan-tools"><span>{plan.alignment_name} · {(plan.entities || []).length} CAD entities</span><button title="Zoom out" aria-label="Plan zoom out" onClick={() => zoom(1.28)}><ControlIcon name="minus" /></button><button title="Zoom in" aria-label="Plan zoom in" onClick={() => zoom(0.78)}><ControlIcon name="plus" /></button><button title="Fit drawing" onClick={() => fit()}>Fit</button></div>
+      <div className={`plan-canvas${dragging ? " dragging" : ""}`} onPointerDown={event => { if (event.button === 0) setSelectedGroup(null); startPan(event); }} onPointerMove={movePan} onPointerUp={endPan} onPointerCancel={endPan}>
+        <svg ref={svgRef} viewBox={viewBox} role="img" aria-label="CAD model-space preview of the overlay DXF">
           {(plan.entities || []).map((entity: Dict) => {
             const style = layerStyle(entity);
             const isSelected = Boolean(selectedGroup && entity.preview?.group_id === selectedGroup);

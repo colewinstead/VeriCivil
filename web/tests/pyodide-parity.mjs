@@ -60,6 +60,22 @@ assert.equal(gore.meets_project_limit, false);
 pyodide.globals.set("gore_payload", JSON.stringify(goreRequest));
 const goreWorkerResult = structuredClone(convertWorkerResult(pyodide.runPython('super_service.dispatch_safe("gore_cross_slope", gore_payload)')));
 assert.deepEqual(JSON.parse(JSON.stringify(goreWorkerResult.result)), gore);
+const goreXml = execFileSync(nativePython, ["-c", [
+  "from test_super_gore_geometry import alignment, document, line",
+  "print(document(alignment('Mainline',line(0,0,800,0),10000),alignment('Ramp',line(0,0,300,0)+line(300,0,800,50),500)))",
+].join("; ")], { cwd: new URL("../../", import.meta.url), encoding: "utf8" });
+const goreGeometry = { entitlement: proEntitlement, ...Object.fromEntries(["mainline", "ramp"].map((road, index) => [road, {
+  landxml: { content: goreXml, filename: "gore.xml", alignment_index: index }, edge_offset: 0,
+}])) };
+const gorePlan = browser("gore_geometry", goreGeometry);
+assert.deepEqual(gorePlan, native("gore_geometry", goreGeometry));
+assert.equal(gorePlan.automatic, true);
+assert.deepEqual(gorePlan.candidates[0].point, [300, 0]);
+assert.equal(gorePlan.candidates[0].roads.mainline.station_ft, 10300);
+assert.equal(gorePlan.candidates[0].roads.ramp.station_ft, 800);
+const gorePick = { ...goreGeometry, point: [240, 10] };
+assert.deepEqual(browser("gore_geometry", gorePick), native("gore_geometry", gorePick));
+assert.throws(() => browser("gore_geometry", { ...goreGeometry, entitlement: freeEntitlement }));
 for (const profile of ["mdot", "tdot", "aashto"]) {
   const request = {entitlement:proEntitlement, radius_1:4000, radius_2:3000,
     inputs:{criteria_profile:profile, speed:65, area:"rural", runoff_tangent_percent:50,

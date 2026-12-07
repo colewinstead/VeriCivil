@@ -144,7 +144,8 @@ def _modeled_slope(road, gore_left_in_traffic):
     equations = Super.strict_station_equations(equations)
     if not str(road.get("station", "")).strip():
         raise ValueError("Enter the tie station for this roadway.")
-    station = Super.parse_station_reference(road.get("station", ""), equations, limits)
+    internal = road.get("internal_station_ft") if alignment is not None else None
+    station = _number(internal, "internal tie station") if internal is not None else Super.parse_station_reference(road.get("station", ""), equations, limits)
     if not math.isfinite(station):
         raise ValueError("Tie station must be finite.")
     if alignment is not None:
