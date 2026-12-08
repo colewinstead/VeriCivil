@@ -3,7 +3,8 @@
 import ControlIcon from "./ControlIcon";
 import GoreCrossSlopeCheck from "./GoreCrossSlopeCheck";
 import ReverseTangentResults from "./ReverseTangentResults";
-import { reverseTangentRequest } from "../lib/reverse-tangent";
+import ReverseRadiusResults, { type RadiusResult } from "./ReverseRadiusResults";
+import { reverseAdviceReady, reverseRadiusRequest, reverseTangentRequest } from "../lib/reverse-tangent";
 import { CASE_II_DEFAULTS, CaseIIInputs, CaseIIResults } from "./CaseIICarriageways";
 import type { DesktopBranding, DesktopHost, DesktopProject } from "../lib/desktop";
 import DesktopUpdates from "./DesktopUpdates";
@@ -54,7 +55,7 @@ const INITIAL_INPUTS: Dict = {
   aashto_tables: null, case_ii: CASE_II_DEFAULTS,
   case_ii_geometry_mode: "shared_corridor", case_ii_placement_mode: "coordinated",
   manual_spiral_length_check: false,
-  manual_reverse_tangent_check: false, reverse_radius: "",
+  manual_reverse_tangent_check: false, reverse_radius: "", reverse_radius_mode: "check",
   project_name: "",
   route_name: "",
   alignment_name: "",
@@ -137,6 +138,8 @@ function calculationInputKey(inputs: Dict) {
     pt: inputs.pt,
     speed: inputs.speed,
     radius: inputs.radius, reverse_radius: inputs.reverse_radius, manual_reverse_tangent_check: inputs.manual_reverse_tangent_check,
+    reverse_radius_search: inputs.manual_reverse_tangent_check && inputs.reverse_radius_mode && inputs.reverse_radius_mode !== "check"
+      ? reverseRadiusRequest(inputs).search : undefined,
     facility: inputs.facility,
     area: inputs.area,
     lane_width: inputs.lane_width,
@@ -184,6 +187,8 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
   const isCaseII = inputs.roadway === "divided_case_ii" && String(inputs.criteria_profile).startsWith("aashto");
   const lengthCheckMode = !!inputs.manual_spiral_length_check && String(inputs.criteria_profile).startsWith("aashto") && !landxml;
   const reverseTangentMode = !!inputs.manual_reverse_tangent_check && !landxml;
+  const reverseRadiusMode = reverseTangentMode ? inputs.reverse_radius_mode || "check" : "check";
+  const findingRadii = reverseRadiusMode !== "check";
   const adviceMode = lengthCheckMode || reverseTangentMode;
   const [goreOpen, setGoreOpen] = useState(false);
   const [landxmlPreset, setLandxmlPreset] = useState(0);
@@ -426,10 +431,16 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
     }
   };
 
+  const callCalculation = () => {
+    if (findingRadii) return call("suggest_reverse_radii", reverseRadiusRequest(inputs));
+    if (reverseTangentMode) return call("required_reverse_tangent", reverseTangentRequest(inputs));
+    return call(lengthCheckMode ? "required_spiral_lengths" : "calculate", { inputs, curves, curve_index: selectedCurve });
+  };
+
   const calculate = async () => {
     if (compoundPreviewPending) return;
     const sequence = ++calculationSequence.current;
-    const result = await run("Calculating", () => call(reverseTangentMode ? "required_reverse_tangent" : lengthCheckMode ? "required_spiral_lengths" : "calculate", reverseTangentMode ? reverseTangentRequest(inputs) : { inputs, curves, curve_index: selectedCurve }));
+    const result = await run("Calculating", callCalculation);
     if (result && sequence === calculationSequence.current) {
       setBlockedFindings([]);
       setCalculation(adviceMode ? null : result);
@@ -467,7 +478,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
     loadedCurveCalculation.current = null;
     const aashto = String(inputs.criteria_profile).startsWith("aashto");
     const readyToCalculate = reverseTangentMode
-      ? ["speed", "radius", "reverse_radius"].every(key => String(inputs[key] ?? "").trim())
+      ? reverseAdviceReady(inputs)
       : (isCaseII
       ? (inputs.case_ii_geometry_mode !== "shared_corridor" || String(inputs.radius ?? "").trim())
         && ["left", "right"].every(side => (inputs.case_ii_geometry_mode === "shared_corridor" ? ["speed", "pivot_offset"] : lengthCheckMode ? ["speed", "radius"] : ["speed", "radius", "pivot_offset"]).every(key => String(inputs.case_ii?.[side]?.[key] ?? "").trim()))
@@ -490,7 +501,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
       setNotice("");
       setBusy("Calculating");
       try {
-        const result = await call(reverseTangentMode ? "required_reverse_tangent" : lengthCheckMode ? "required_spiral_lengths" : "calculate", reverseTangentMode ? reverseTangentRequest(inputs) : { inputs, curves, curve_index: selectedCurve });
+        const result = await callCalculation();
         if (sequence !== calculationSequence.current) return;
         setCalculation(adviceMode ? null : result);
         setSpiralLengthCheck(adviceMode ? { ...result, inputKey: calculationKey } : null);
@@ -1306,8 +1317,33 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
             {isAashto && !adviceMode && inputs.alignment_type === "spiral" && input("st","ST station",true)}
             {(!isCaseII || reverseTangentMode) && <>
             <label className="field"><span>Design speed <b>*</b></span><select value={inputs.speed} onChange={(e) => update("speed", e.target.value)}><option value="">Select mph</option>{speedOptions.map((speed: string) => <option key={speed}>{speed}</option>)}</select></label>
-            {input("radius", reverseTangentMode ? (isCaseII ? "Curve 1 baseline radius (ft)" : "Curve 1 radius (ft)") : "Curve radius (ft)", true, "number")}
-            {reverseTangentMode && input("reverse_radius", isCaseII ? "Curve 2 baseline radius (ft)" : "Curve 2 radius (ft)", true, "number")}
+            {reverseTangentMode && <label className="field"><span>Radius task</span>
+              <select value={reverseRadiusMode} onChange={event => update("reverse_radius_mode", event.target.value)}>
+                <option value="check">Check two radii</option>
+                <option value="lock_1">Find passing radii · Lock Curve 1</option>
+                <option value="lock_2">Find passing radii · Lock Curve 2</option>
+                <option value="both">Find passing radii · Solve both</option>
+              </select>
+            </label>}
+            {(!findingRadii || reverseRadiusMode === "lock_1") && input("radius", reverseTangentMode ? (isCaseII ? "Curve 1 baseline radius (ft)" : "Curve 1 radius (ft)") : "Curve radius (ft)", true, "number")}
+            {reverseTangentMode && (!findingRadii || reverseRadiusMode === "lock_2") && input("reverse_radius", isCaseII ? "Curve 2 baseline radius (ft)" : "Curve 2 radius (ft)", true, "number")}
+            {findingRadii && <>
+              {input(`reverse_distance_${reverseRadiusMode}`, reverseRadiusMode === "lock_1" ? "Curve 1 PT to Curve 2 PI (ft)" : reverseRadiusMode === "lock_2" ? "Curve 1 PI to Curve 2 PC (ft)" : "PI to PI along the common tangent (ft)", true, "number")}
+              {reverseRadiusMode !== "lock_1" && input("reverse_angle_1", "Curve 1 deflection angle (degrees)", true, "number")}
+              {reverseRadiusMode !== "lock_2" && input("reverse_angle_2", "Curve 2 deflection angle (degrees)", true, "number")}
+              <details className="full">
+                <summary>Preferred radii and project limits</summary>
+                <div className="form-grid">
+                  {[1, 2].filter(curve => reverseRadiusMode !== `lock_${curve}`).map(curve =>
+                    <div className="form-grid full" key={curve}>
+                      {input(`reverse_preferred_${curve}`, `Curve ${curve} preferred radius (ft)`, false, "number")}
+                      {input(`reverse_minimum_${curve}`, `Curve ${curve} minimum radius (ft)`, false, "number")}
+                      {input(`reverse_maximum_${curve}`, `Curve ${curve} maximum radius (ft)`, false, "number")}
+                    </div>)}
+                  {input("reverse_reserve", "Extra tangent after transitions (ft)", false, "number")}
+                </div>
+              </details>
+            </>}
             </>}
             {!isAashto && <label className="field"><span>{isTdot ? "Roadway layout" : "Facility / rotation"}</span><select value={inputs.facility} disabled={!isTdot && inputs.area === "local"} onChange={(e) => update("facility", e.target.value)}>{(profileOptions.facility || manifest?.options?.facility || []).map((value: string) => <option value={value} key={value}>{value.replace(/\b\w/g, (letter) => letter.toUpperCase())}</option>)}</select></label>}
             <label className="field"><span>Area type</span><select value={inputs.area} onChange={(e) => { const area = e.target.value; updateInputs({ area, speed: isTdot && area === "urban" && Number(inputs.speed) > 60 ? "" : inputs.speed }); }}>{(profileOptions.area || manifest?.options?.area || []).map((value: string) => <option value={value} key={value}>{value.replace(/\b\w/g, (letter) => letter.toUpperCase())}</option>)}</select></label>
@@ -1340,12 +1376,15 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
           {reverseTangentMode && !isAashto && input("normal_crown", "Normal crown (decimal)", true, "number")}
           <label className="field full"><span>Curve notes</span><textarea value={inputs.curve_notes} onChange={(e) => update("curve_notes", e.target.value)} rows={3} /></label>
           {compoundPreviewPending && <p className="field-note">Input edits are kept without computing. This curve joins an adjoining curve directly; Calculate selected curves uses the individual inputs to build their shared transition.</p>}
-          <div className="compute-bar">{!reverseTangentMode && <label className="check"><input type="checkbox" checked={inputs.station_format} onChange={(e) => update("station_format", e.target.checked)} /> Station format</label>}<span className="auto-status">{calculateSelectedCurves ? "Inputs kept · calculate selected curves" : "Calculates automatically"}</span><button onClick={() => { setInputs((current) => ({ ...INITIAL_INPUTS, project_name: current.project_name, route_name: current.route_name })); setCalculation(null); }}>Clear curve</button><button className="primary" onClick={calculateSelectedCurves ? addAll : calculate} disabled={runtime !== "ready" || !!busy}>{busy || (calculateSelectedCurves ? "Calculate selected curves" : adviceMode ? "Check lengths" : calculation ? "Recompute now" : "Compute now")}</button></div>
+          <div className="compute-bar">{!reverseTangentMode && <label className="check"><input type="checkbox" checked={inputs.station_format} onChange={(e) => update("station_format", e.target.checked)} /> Station format</label>}<span className="auto-status">{calculateSelectedCurves ? "Inputs kept · calculate selected curves" : "Calculates automatically"}</span><button onClick={() => { setInputs((current) => ({ ...INITIAL_INPUTS, project_name: current.project_name, route_name: current.route_name })); setCalculation(null); }}>Clear curve</button><button className="primary" onClick={calculateSelectedCurves ? addAll : calculate} disabled={runtime !== "ready" || !!busy}>{busy || (calculateSelectedCurves ? "Calculate selected curves" : findingRadii ? "Find passing radii" : adviceMode ? "Check lengths" : calculation ? "Recompute now" : "Compute now")}</button></div>
         </section>
 
         <section className="panel results-panel">
           <div className="panel-heading"><div><p className="step">03</p><h2>{reverseTangentMode ? "Required reverse-curve tangent" : lengthCheckMode ? "Required spiral lengths" : "Results"}</h2></div>{(result || lengthCheckResult || reverseTangentResult) && <span className="criteria-tag">{criteria.governing_authority || "Criteria"} sources recorded</span>}</div>
-          {reverseTangentMode ? <ReverseTangentResults result={reverseTangentResult} /> : lengthCheckMode ? lengthCheckResult ? <>
+          {findingRadii ? <ReverseRadiusResults key={calculationKey}
+            result={reverseTangentResult?.result_type === "reverse_radius_search" ? reverseTangentResult as RadiusResult : null}
+            onSelect={radii => call("suggest_reverse_radii", reverseRadiusRequest(inputs, radii))} />
+            : reverseTangentMode ? <ReverseTangentResults result={reverseTangentResult} /> : lengthCheckMode ? lengthCheckResult ? <>
             {lengthCheckResult.carriageways ? <CaseIIResults result={lengthCheckResult} /> : <>
             <div className="metric-grid" aria-live="polite"><article><span>{lengthCheckResult.section_transition ? "Curve cross slope" : "Rate e"}</span><strong>{lengthCheckResult.section_transition?.target_slope_label || Number(lengthCheckResult.e).toFixed(4)}</strong><small>{lengthCheckResult.e_source}</small></article><article><span>Runoff Lr</span><strong>{Number(lengthCheckResult.Lr).toFixed(2)}′</strong><small>Required transition length</small></article><article><span>Runout Lt</span><strong>{Number(lengthCheckResult.Lt).toFixed(2)}′</strong><small>Tangent runout</small></article></div>
             <div className="lane-tables"><div style={{gridColumn:"1 / -1"}}><h4>Minimum spiral length for each runout placement</h4><table><thead><tr><th>Runout placement</th><th>Minimum spiral (ft)</th><th>Includes</th></tr></thead><tbody><tr><td>On tangent</td><td>{Number(lengthCheckResult.minimum_spiral_on_tangent_ft).toFixed(3)}</td><td>Runoff only</td></tr><tr><td>In spiral</td><td>{Number(lengthCheckResult.minimum_spiral_in_spiral_ft).toFixed(3)}</td><td>Runoff + runout</td></tr></tbody></table></div></div>

@@ -177,10 +177,7 @@ def lane_factor(rotated_lanes: float, *, case_ii=False, ramp=False) -> float:
     return (1 + 0.5 * (rotated_lanes - 1)) / rotated_lanes
 
 
-def rate(
-    pack: dict, maximum: int, speed: float, radius: float, normal: float
-) -> tuple[float, str, dict]:
-    """Use §3.3.5's next-smaller tabulated radius without interpolating e."""
+def _radius_table(pack, maximum, speed):
     if maximum not in MAX_RATES:
         raise ValueError("Maximum superelevation must be 4, 6, 8, 10, or 12 percent.")
     if not pack or pack.get("table_digest") != WORKBOOK_TABLE_DIGEST:
@@ -209,8 +206,19 @@ def rate(
         raise ValueError(
             f"Table 3-{8 + MAX_RATES.index(maximum)} does not publish speed {speed:g} mph."
         )
-    col = speeds.index(speed) + 1
-    rows = table["rows"]
+    return table["rows"], speeds.index(speed) + 1
+
+
+def radius_thresholds(pack, maximum, speed):
+    rows, column = _radius_table(pack, maximum, speed)
+    return tuple(row[column] for row in rows)
+
+
+def rate(
+    pack: dict, maximum: int, speed: float, radius: float, normal: float
+) -> tuple[float, str, dict]:
+    """Use §3.3.5's next-smaller tabulated radius without interpolating e."""
+    rows, col = _radius_table(pack, maximum, speed)
     reference = f"AASHTO Table 3-{8 + MAX_RATES.index(maximum)}; §3.3.5.1"
     if radius >= rows[0][col]:
         return (

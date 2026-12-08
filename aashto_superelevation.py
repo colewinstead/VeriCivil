@@ -59,6 +59,12 @@ def circular_bank_limit(speed, radius, rate, pc_bank):
     return 2.15 / (1 + attained) * speed**2 / (32.2 * radius) if pc_bank > 0 else math.inf
 
 
+def circular_placement_bank(result, layout, coordinated):
+    design = result["circular_design"]
+    return circular_pc_bank(layout, result["Lr"], result["Lt"], design["initial_bank"],
+                            design["zero_bank"], design["target_bank"], design["bank_sign"], coordinated)
+
+
 def circular_length_demand(result, percent, basis, full_super_offset=None):
     """Evaluate circular placement without constructing a stationed curve."""
     if result["no_transition_required"]:
@@ -66,9 +72,7 @@ def circular_length_demand(result, percent, basis, full_super_offset=None):
     layout = circular_layout(result["Lr"], result["Lt"], percent, basis, full_super_offset)
     design = result["circular_design"]
     if result["e"]:
-        bank = circular_pc_bank(layout, result["Lr"], result["Lt"], design["initial_bank"],
-                                design["zero_bank"], design["target_bank"], design["bank_sign"],
-                                full_super_offset is not None)
+        bank = circular_placement_bank(result, layout, full_super_offset is not None)
         limit = circular_bank_limit(design["speed"], design["radius"], result["e"], bank)
         if bank >= limit:
             message = f"Superelevation at PC/PT ({bank:.5f} ft/ft) fails Equation 3-25 (< {limit:.5f}); reduce tangent runoff proportion or review a spiral transition."
