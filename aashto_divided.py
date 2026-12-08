@@ -29,6 +29,12 @@ def common_curve_demand(children, percent, basis):
     return max(demands, default=0.0)
 
 
+def controlling_edge_offset(side, direction, offset, count, width):
+    left_edge, right_edge = ((offset - count * width, offset) if side == "left"
+                             else (offset, offset + count * width))
+    return left_edge if direction == "left" else right_edge
+
+
 def calculate(values: dict, station_equations=None, alignment_range=None, *, lengths_only=False) -> dict:
     from app_info import CALCULATION_ENGINE_VERSION
     from criteria_info import criteria_metadata, normalize_profile_id
@@ -74,9 +80,7 @@ def calculate(values: dict, station_equations=None, alignment_range=None, *, len
                 direction = values.get("curve_direction", "left")
                 if direction not in {"left", "right"}:
                     raise ValueError("Curve direction must be left or right.")
-                left_edge, right_edge = ((offset - count * width, offset) if side == "left"
-                                         else (offset, offset + count * width))
-                controlling_offset = left_edge if direction == "left" else right_edge
+                controlling_offset = controlling_edge_offset(side, direction, offset, count, width)
                 radius = baseline_radius + controlling_offset * (1 if direction == "left" else -1)
                 if radius <= 0:
                     raise ValueError("The inside-curve pavement edge reaches or crosses the curve center; derived radius must be positive.")

@@ -40,24 +40,33 @@ def _placement(values):
     return percent, basis
 
 
-def _curve(values, radius, direction):
-    profile = normalize_profile_id(values.get("criteria_profile"))
+def aashto_placements(values, radius, direction):
     request = {**values, "radius": radius, "curve_direction": direction, "alignment_type": "circular"}
+    result = aashto.calculate(request, lengths_only=True)
+    if not result.get("carriageways"):
+        percent, basis = _placement(values)
+        return result, [("roadway", result, percent, basis, None)]
+
+    from aashto_divided import common_curve_demand
+
+    coordinated = values.get("case_ii_placement_mode", "coordinated") == "coordinated"
+    percent, basis = _placement(values) if coordinated else (None, None)
+    full = common_curve_demand(result["carriageways"], percent, basis) if coordinated else None
+    placements = []
+    for side, child in result["carriageways"].items():
+        p, b = (percent, basis) if coordinated else _placement(values["case_ii"][side])
+        placements.append((side, child, p, b, full))
+    return result, placements
+
+
+def curve_demand(values, radius, direction):
+    profile = normalize_profile_id(values.get("criteria_profile"))
     if profile == AASHTO_PROFILE_ID:
-        result = aashto.calculate(request, lengths_only=True)
-        if result.get("carriageways"):
-            from aashto_divided import common_curve_demand
-            coordinated = values.get("case_ii_placement_mode", "coordinated") == "coordinated"
-            percent, basis = _placement(values) if coordinated else (None, None)
-            full = common_curve_demand(result["carriageways"], percent, basis) if coordinated else None
-            for side, child in result["carriageways"].items():
-                p, b = (percent, basis) if coordinated else _placement(values["case_ii"][side])
-                child["tangent_demand_ft"] = aashto.circular_length_demand(child, p, b, full)
-            demands = {side: child["tangent_demand_ft"] for side, child in result["carriageways"].items()}
-        else:
-            p, b = _placement(values)
-            result["tangent_demand_ft"] = aashto.circular_length_demand(result, p, b)
-            demands = {"roadway": result["tangent_demand_ft"]}
+        result, placements = aashto_placements(values, radius, direction)
+        demands = {}
+        for side, child, percent, basis, full in placements:
+            demand = aashto.circular_length_demand(child, percent, basis, full)
+            child["tangent_demand_ft"] = demands[side] = demand
     else:
         result = Super.calculate_superelevation("", "", str(values["speed"]), str(radius),
             str(values.get("facility", "centerline")), str(values.get("area", "rural")),
@@ -75,8 +84,7 @@ def _curve(values, radius, direction):
     return {**result, "result_type": "reverse_curve_length_check", "radius_ft": radius, "curve_direction": direction}, demands
 
 
-def required_reverse_tangent(inputs, radius_1, radius_2):
-    """Return transition space, never an overall agency-compliance minimum."""
+def automatic_inputs(inputs):
     if not isinstance(inputs, dict):
         raise ValueError("Roadway inputs must be an object.")
     _reject_overrides(inputs)
@@ -111,10 +119,17 @@ def required_reverse_tangent(inputs, radius_1, radius_2):
                 raise ValueError("Carriageway inputs must be an object.")
             _reject_overrides(definition)
             values["case_ii"][side] = {**{key: definition[key] for key in SIDE_FIELDS if key in definition}, "speed": values["speed"]}
+    return values
+
+
+def required_reverse_tangent(inputs, radius_1, radius_2):
+    """Return transition space, never an overall agency-compliance minimum."""
+    values = automatic_inputs(inputs)
+    direction = values.get("curve_direction", "left")
     curves, demands = [], []
     for index, (raw, turn) in enumerate(((radius_1, direction), (radius_2, "right" if direction == "left" else "left")), 1):
         try:
-            curve, demand = _curve(values, _positive(raw, f"Curve {index} radius"), turn)
+            curve, demand = curve_demand(values, _positive(raw, f"Curve {index} radius"), turn)
         except ValueError as exc:
             exc.args = (f"Curve {index}: {exc}",)
             raise

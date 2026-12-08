@@ -110,6 +110,12 @@ def validate_speed(speed_mph: float, area_type: str) -> int:
     return rounded
 
 
+def radius_thresholds(speed_mph: float, area_type: str):
+    speeds, rows, _ = _table(area_type)
+    column = speeds.index(validate_speed(speed_mph, area_type))
+    return tuple(radii[column] for _, radii in rows)
+
+
 def lookup_superelevation(speed_mph: float, radius_ft: float, area_type: str) -> dict:
     """Select the conservative tabulated rate for an exact TDOT speed row."""
     speeds, rows, source = _table(area_type)

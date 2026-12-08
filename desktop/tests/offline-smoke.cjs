@@ -340,6 +340,32 @@ original.start().then(async (window) => {
     await writeFile(path.join(process.env.VERICIVIL_CAPTURE_DIR,'reverse-tangent-ramp.png'),(await window.capturePage()).toPNG());
   }
   console.log('PASS: station-free reverse tangent UI covers MDOT, TDOT, AASHTO, Case II and ramps; stale advice clears and station fields stay hidden.');
+  await setReverseField('Roadway','two_way');
+  await setReverseField('Radius task','both');
+  await setReverseField('PI to PI along the common tangent (ft)','1000');
+  await setReverseField('Curve 1 deflection angle (degrees)','10');
+  await setReverseField('Curve 2 deflection angle (degrees)', "10°35'43.7\"");
+  const radiusResult = async (words) => {
+    for (let attempt = 0; attempt < 200; attempt++) {
+      const body = await window.webContents.executeJavaScript("document.querySelector('.results-panel').innerText");
+      if (body.includes(words)) return body;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    throw new Error('Missing radius search result: ' + words);
+  };
+  assert.match(await radiusResult('Compatible radius ranges'), /Curve 1 with Curve 2 held at/);
+  assert.equal(await window.webContents.executeJavaScript("!!Array.from(document.querySelectorAll('.inputs-panel label span')).find(span => span.textContent.trim() === 'Curve 2 radius (ft) *')"), false);
+  await window.webContents.executeJavaScript(`(() => {
+    const field = Array.from(document.querySelectorAll('.results-panel label')).find(label => label.textContent.includes('Selected Curve 1'));
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field.querySelector('input'), '3500');
+    field.querySelector('input').dispatchEvent(new Event('input', {bubbles:true}));
+  })()`);
+  await radiusResult('Curve 2 with Curve 1 held at 3500 ft');
+  await setReverseField('Radius task','lock_2');
+  await setReverseField('Curve 1 PI to Curve 2 PC (ft)','700');
+  assert.match(await radiusResult('Compatible radius ranges'), /Curve 1 with Curve 2 held at 3500 ft/);
+  await setReverseField('Radius task','check');
+  console.log('PASS: reverse-radius search displays partner-specific ranges in Electron.');
   const goreXml = execFileSync(python, ['-c', [
     'from test_super_gore_geometry import alignment, document, line, synthetic_alignment',
     'spiral = synthetic_alignment(200,300,"right")[0].split("<Alignments>")[1].split("</Alignments>")[0]',

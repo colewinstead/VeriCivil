@@ -81,6 +81,15 @@ for (const profile of ["mdot", "tdot", "aashto"]) {
     inputs:{criteria_profile:profile, speed:65, area:"rural", runoff_tangent_percent:50,
       circular_placement_basis:"runoff_runout"}};
   assert.deepEqual(browser("required_reverse_tangent",request),native("required_reverse_tangent",request));
+  const search = { entitlement: proEntitlement, inputs: request.inputs,
+    search: { mode: "both", distance_ft: 1000, angle_1: 10, angle_2: "10°35'43.7\"", preferred_1: 3000, preferred_2: 3500 } };
+  const found = browser("suggest_reverse_radii", search);
+  // Native and wasm libm can differ by an ulp when solving a tangent boundary.
+  const comparable = value => JSON.parse(JSON.stringify(value, (_, field) =>
+    typeof field === "number" && Number.isFinite(field) ? Number(field.toFixed(8)) : field));
+  assert.deepEqual(comparable(found), comparable(native("suggest_reverse_radii", search)));
+  assert.equal(found.status, "fits");
+  assert.deepEqual(found.suggested_pair.radii_ft, [3000, 3500]);
 }
 for (const mode of ["coordinated", "independent"]) {
   const request={entitlement:proEntitlement,radius_1:4000,radius_2:3000,inputs:{criteria_profile:"aashto",speed:65,
