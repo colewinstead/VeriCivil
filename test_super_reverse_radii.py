@@ -45,6 +45,39 @@ class ReverseRadiusTests(unittest.TestCase):
         self.assertEqual(first["compatible_ranges"]["curve_2"], second["compatible_ranges"]["curve_1"])
         self.assertEqual(first["compatible_ranges"]["curve_2"][0]["display_ft"], ("3500.00", "4000.00"))
 
+    def test_either_unpreferred_radius_is_centered_in_its_passing_range(self):
+        first = suggest_reverse_radii(inputs(), locked_first(minimum_2=3500, maximum_2=4000, reserve_ft=20))
+        second = suggest_reverse_radii(inputs(), {"mode": "lock_2", "radius_2": 3000,
+            "distance_ft": 700, "angle_1": 10, "minimum_1": 3500, "maximum_1": 4000, "reserve_ft": 20})
+        self.assertEqual(first["suggested_pair"]["radii_ft"], (3000, 3750))
+        self.assertEqual(second["suggested_pair"]["radii_ft"], (3750, 3000))
+
+    def test_midpoint_uses_one_passing_range_when_there_is_a_gap(self):
+        result = suggest_reverse_radii(inputs("tdot"), locked_first(distance_ft=487, reserve_ft=31))
+        wide, narrow = result["compatible_ranges"]["curve_2"]
+        self.assertLess(wide["maximum_ft"], narrow["minimum_ft"])
+        midpoint = (wide["minimum_ft"] + wide["maximum_ft"]) / 2
+        self.assertAlmostEqual(result["suggested_pair"]["radii_ft"][1], midpoint)
+        self.assertEqual(result["suggested_pair"]["status"], "fits")
+
+    def test_solve_both_centers_the_second_radius_at_the_first(self):
+        values = inputs("aashto")
+        result = suggest_reverse_radii(values, both(distance_ft=4000, preferred_1=None, preferred_2=None,
+                                                    minimum_1=20000, maximum_1=24000,
+                                                    minimum_2=20000, maximum_2=24000))
+        first, second = result["suggested_pair"]["radii_ft"]
+        self.assertEqual(first, 22000)
+        second_range, = result["compatible_ranges"]["curve_2"]
+        self.assertAlmostEqual(second, (second_range["minimum_ft"] + second_range["maximum_ft"]) / 2)
+        self.assertEqual(result["suggested_pair"]["status"], "fits")
+
+    def test_solve_both_centers_the_radius_without_a_preference(self):
+        result = suggest_reverse_radii(inputs("aashto"), both(preferred_1=None))
+        first, second = result["suggested_pair"]["radii_ft"]
+        self.assertEqual(second, 3500)
+        first_range, = result["compatible_ranges"]["curve_1"]
+        self.assertAlmostEqual(first, (first_range["minimum_ft"] + first_range["maximum_ft"]) / 2)
+
     def test_tdot_threshold_can_create_separate_passing_ranges(self):
         values = inputs("tdot")
         result = suggest_reverse_radii(values, locked_first(distance_ft=487, reserve_ft=31, preferred_2=2710))
