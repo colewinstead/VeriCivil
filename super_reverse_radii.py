@@ -241,21 +241,54 @@ def _range_label(low, high):
     return format(left, "f"), format(right, "f")
 
 
-def _compatible(bands, index, other_radius, other_band, distance, factors, reserve):
-    if other_band is None:
-        return []
+def _passing_intervals(bands, index, partners, distance, factors, reserve):
     ranges = []
     for band in bands:
-        demand, _ = _demand(band, other_band) if index == 0 else _demand(other_band, band)
-        high = _clip(band, other_radius, index, distance, factors, demand + reserve)
+        high = None
+        for other_radius, other_band in partners:
+            demand, _ = _demand(band, other_band) if index == 0 else _demand(other_band, band)
+            upper = _clip(band, other_radius, index, distance, factors, demand + reserve)
+            if upper is not None and (high is None or upper > high):
+                high = upper
+            if high == band.high:
+                break
         if high is None:
             continue
         if ranges and math.nextafter(ranges[-1][1], math.inf) == band.low:
             ranges[-1] = (ranges[-1][0], high)
         else:
             ranges.append((band.low, high))
+    return ranges
+
+
+def _compatible(bands, index, other_radius, other_band, distance, factors, reserve):
+    if other_band is None:
+        return []
+    ranges = _passing_intervals(bands, index, ((other_radius, other_band),), distance, factors, reserve)
     return [{"minimum_ft": low, "maximum_ft": high, "display_ft": _range_label(low, high)}
             for low, high in ranges]
+
+
+def _band_at(bands, radius):
+    return next((band for band in bands if band.contains(radius)), None)
+
+
+def _center_unpreferred(radii, bands, locked, preferences, distance, factors, reserve):
+    chosen = list(radii)
+    for index in (0, 1):
+        if locked[index] is not None or preferences[index] is not None:
+            continue
+        other = 1 - index
+        if index == 0 and preferences[other] is None:
+            # Curve 2 is free to move next. Its lowest radius in each band
+            # leaves the most tangent for Curve 1 at that band's demand.
+            partners = [(band.low, band) for band in bands[other]]
+        else:
+            partners = [(chosen[other], _band_at(bands[other], chosen[other]))]
+        ranges = _passing_intervals(bands[index], index, partners, distance, factors, reserve)
+        low, high = max(ranges, key=lambda interval: interval[1] - interval[0])
+        chosen[index] = low + (high - low) / 2
+    return tuple(chosen)
 
 
 def _pair(radii, bands, distance, factors, reserve):
@@ -332,19 +365,21 @@ def suggest_reverse_radii(inputs, search):
                 remainder = _available(distance, factors, radii) - required
                 key = (difference, -remainder, radii)
                 if best is None or key < best[0]:
-                    best = (key, radii, (first, second))
+                    best = (key, radii)
     if best is None:
         _, radii, pair_bands = closest
         return {**result, "status": "no_fit", "closest_pair": _pair(radii, pair_bands, distance, factors, reserve)}
 
-    _, radii, pair_bands = best
+    _, radii = best
+    radii = _center_unpreferred(radii, bands, locked, preferences, distance, factors, reserve)
+    pair_bands = tuple(_band_at(group, radius) for group, radius in zip(bands, radii))
     selected = radii
     if mode == "both" and search.get("selected_radii") is not None:
         raw = search["selected_radii"]
         if not isinstance(raw, (list, tuple)) or len(raw) != 2:
             raise ValueError("Select one radius for each curve.")
         selected = tuple(_positive(radius, f"Curve {i} selected radius") for i, radius in enumerate(raw, 1))
-    selected_bands = tuple(next((band for band in group if band.contains(radius)), None)
+    selected_bands = tuple(_band_at(group, radius)
                            for group, radius in zip(bands, selected))
     result.update(
         status="fits", suggested_pair=_pair(radii, pair_bands, distance, factors, reserve),
