@@ -1076,6 +1076,16 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
     <label className="field"><span>{label}{required && <b> *</b>}</span><input type={type} value={inputValue(key)} onChange={(e) => update(key, e.target.value)} /></label>
   );
 
+  const deflectionAngleInput = (curve: number) => {
+    const key = `reverse_angle_${curve}`;
+    return <label className="field">
+      <span>Curve {curve} deflection angle (degrees)<b> *</b></span>
+      <input type="text" value={inputValue(key)} placeholder={`10°35'43.7"`} spellCheck={false}
+        onChange={event => update(key, event.target.value)} />
+      <small>Paste an ORD angle or enter decimal degrees.</small>
+    </label>;
+  };
+
   const lengthCheckResult = lengthCheckMode && spiralLengthCheck?.inputKey === calculationKey ? spiralLengthCheck : null;
   const reverseTangentResult = reverseTangentMode && spiralLengthCheck?.inputKey === calculationKey ? spiralLengthCheck : null;
   const result = adviceMode ? null : calculation?.results;
@@ -1329,8 +1339,8 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
             {reverseTangentMode && (!findingRadii || reverseRadiusMode === "lock_2") && input("reverse_radius", isCaseII ? "Curve 2 baseline radius (ft)" : "Curve 2 radius (ft)", true, "number")}
             {findingRadii && <>
               {input(`reverse_distance_${reverseRadiusMode}`, reverseRadiusMode === "lock_1" ? "Curve 1 PT to Curve 2 PI (ft)" : reverseRadiusMode === "lock_2" ? "Curve 1 PI to Curve 2 PC (ft)" : "PI to PI along the common tangent (ft)", true, "number")}
-              {reverseRadiusMode !== "lock_1" && input("reverse_angle_1", "Curve 1 deflection angle (degrees)", true, "number")}
-              {reverseRadiusMode !== "lock_2" && input("reverse_angle_2", "Curve 2 deflection angle (degrees)", true, "number")}
+              {reverseRadiusMode !== "lock_1" && deflectionAngleInput(1)}
+              {reverseRadiusMode !== "lock_2" && deflectionAngleInput(2)}
               <details className="full">
                 <summary>Preferred radii and project limits</summary>
                 <div className="form-grid">

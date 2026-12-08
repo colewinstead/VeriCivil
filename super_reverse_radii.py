@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
 from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR, localcontext
 
@@ -13,6 +14,9 @@ import tdot_criteria
 from aashto_divided import controlling_edge_offset
 from criteria_info import AASHTO_PROFILE_ID, MDOT_PROFILE_ID, criteria_metadata
 from super_reverse import _positive, aashto_placements, automatic_inputs, curve_demand, required_reverse_tangent
+
+
+_ORD_ANGLE = re.compile(r"""([0-9]+)\s*°\s*([0-9]+)\s*['′]\s*([0-9]+(?:\.[0-9]+)?)\s*["″]""")
 
 
 class RangeUnavailable(ValueError):
@@ -171,6 +175,14 @@ def _setting(raw, label):
 
 
 def _angle(raw, label):
+    if isinstance(raw, str) and "°" in raw:
+        match = _ORD_ANGLE.fullmatch(raw.strip())
+        if match is None:
+            raise ValueError(f"""{label} must use decimal degrees or an ORD angle such as 10°35'43.7".""")
+        degrees, minutes, seconds = map(float, match.groups())
+        if minutes >= 60 or seconds >= 60:
+            raise ValueError(f"{label} minutes and seconds must each be less than 60.")
+        raw = degrees + minutes / 60 + seconds / 3600
     angle = _positive(raw, label)
     if angle >= 180:
         raise ValueError(f"{label} must be less than 180 degrees.")

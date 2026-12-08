@@ -21,6 +21,17 @@ def both(**changes):
 
 
 class ReverseRadiusTests(unittest.TestCase):
+    def test_ord_deflection_angles_match_decimal_degrees(self):
+        values = inputs()
+        decimal = 10 + 35 / 60 + 43.7 / 3600
+        result = suggest_reverse_radii(values, both(angle_1=decimal, angle_2=decimal))
+        self.assertEqual(suggest_reverse_radii(values, both(
+            angle_1="10°35'43.7\"", angle_2=" 10° 35′ 43.7″ ")), result)
+        for angle, message in (("10°60′00″", "minutes and seconds"), ("10°35′60″", "minutes and seconds"),
+                               ("180°00′00″", "less than 180"), ("10°35′", "an ORD angle")):
+            with self.subTest(angle=angle), self.assertRaisesRegex(ValueError, message):
+                suggest_reverse_radii(values, locked_first(angle_2=angle))
+
     def test_locked_modes_use_the_unlocked_angle_and_respect_project_limits(self):
         first = suggest_reverse_radii(inputs(), locked_first(
             preferred_2=4500, maximum_2=4000, minimum_2=3500, reserve_ft=20))

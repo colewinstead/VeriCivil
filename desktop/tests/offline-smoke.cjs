@@ -344,7 +344,7 @@ original.start().then(async (window) => {
   await setReverseField('Radius task','both');
   await setReverseField('PI to PI along the common tangent (ft)','1000');
   await setReverseField('Curve 1 deflection angle (degrees)','10');
-  await setReverseField('Curve 2 deflection angle (degrees)','10');
+  await setReverseField('Curve 2 deflection angle (degrees)', "10°35'43.7\"");
   const radiusResult = async (words) => {
     for (let attempt = 0; attempt < 200; attempt++) {
       const body = await window.webContents.executeJavaScript("document.querySelector('.results-panel').innerText");
