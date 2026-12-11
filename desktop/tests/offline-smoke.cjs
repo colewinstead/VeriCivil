@@ -372,6 +372,10 @@ original.start().then(async (window) => {
   await window.webContents.executeJavaScript(
     "Array.from(document.querySelectorAll('button')).find(button => button.textContent.trim() === 'Clear curve').click()");
   await setReverseField('Manual calculation', 'lengths');
+  assert.equal(await window.webContents.executeJavaScript(
+    "document.querySelector('.inputs-panel select option[value=lengths]').textContent"), 'Transition Lengths');
+  assert.equal(await window.webContents.executeJavaScript(
+    "document.querySelector('.results-panel h2').textContent"), 'Transition Lengths');
   await setReverseField('Design speed', '65');
   await setReverseField('Curve radius (ft)', '4000');
   assert.match(await radiusResult('After PT (ft)'), /Normal crown\s+149\.80\s+149\.80/);

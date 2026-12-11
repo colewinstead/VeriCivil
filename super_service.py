@@ -230,7 +230,7 @@ def required_curve_lengths(inputs: dict[str, Any]) -> dict[str, Any]:
     values = {**DEFAULT_INPUTS, **inputs}
     profile = normalize_profile_id(values["criteria_profile"])
     if values.get("landxml_source") or values.get("geometry_provenance", {}).get("source") == "LandXML":
-        raise ValueError("Required curve lengths is a manual-input check.")
+        raise ValueError("Transition Lengths is a manual-input check.")
     spiral = values.get("alignment_type") == "spiral"
     if spiral:
         if profile == TDOT_PROFILE_ID:
