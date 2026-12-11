@@ -160,11 +160,15 @@ original.start().then(async (window) => {
     assert.ok(suggestedProject?.endsWith('.' + edition.projectExtension));
   } finally { dialog.showSaveDialog = originalDialog; await rm(folder,{recursive:true,force:true}); }
   const geometry = [];
+  const js = script => window.webContents.executeJavaScript(script);
+  const divider = "document.querySelector('[role=separator][aria-orientation=vertical][tabindex=\"0\"]')";
+  assert.equal(await js("!!" + divider), true, 'the desktop divider is keyboard accessible');
   for (const [width,height] of [[1040,760],[1440,960]]) {
+    const contentWidth = width - (window.getSize()[0] - window.getContentSize()[0]);
     window.setSize(width,height,false);
     for (let attempt=0; attempt<200; attempt++) {
       const renderedWidth = await window.webContents.executeJavaScript('innerWidth');
-      if (window.getSize()[0] === width && renderedWidth === window.getContentSize()[0]) break;
+      if (renderedWidth === contentWidth) break;
       await new Promise(resolve => setTimeout(resolve,50));
     }
     assert.equal(window.getSize()[0],width,'requested window width');
@@ -174,9 +178,9 @@ original.start().then(async (window) => {
       const exports=document.querySelector('.exports').getBoundingClientRect();
       return {width:innerWidth,height:innerHeight,inputRight:input.right,resultLeft:result.left,resultWidth:result.width,exportsBottom:exports.bottom,documentWidth:document.documentElement.scrollWidth};
     })()`);
-    assert.equal(layout.width,window.getContentSize()[0],'renderer matches native content width');
+    assert.equal(layout.width,contentWidth,'renderer matches native content width');
     assert.ok(layout.resultLeft >= layout.inputRight);
-    assert.ok(layout.resultWidth > 500);
+    assert.ok(layout.resultWidth >= 500, `desktop results have at least 500px: ${JSON.stringify(layout)}`);
     assert.ok(layout.exportsBottom <= layout.height);
     assert.ok(layout.documentWidth <= layout.width);
     const actions = await window.webContents.executeJavaScript(`(() => {
@@ -197,6 +201,67 @@ original.start().then(async (window) => {
     }
     geometry.push(layout);
   }
+  const waitForLayout = async (expression, description) => {
+    for (let attempt = 0; attempt < 100; attempt++) {
+      if (await js(expression)) return;
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    assert.fail(description);
+  };
+  const project = "document.querySelector('.project-panel')";
+  const curve = "document.querySelector('.inputs-panel')";
+  const results = "document.querySelector('.results-panel')";
+  const projectName = project + ".querySelector('.field input')";
+  const inputWidth = curve + ".parentElement.offsetWidth";
+  const press = async keyCode => {
+    window.webContents.sendInputEvent({ type: 'keyDown', keyCode });
+    window.webContents.sendInputEvent({ type: 'keyUp', keyCode });
+  };
+
+  window.focus();
+  await js(divider + '.focus()');
+  await press('Home');
+  await waitForLayout(inputWidth + ' === 320', 'Home selects the minimum input width');
+  await press('Right');
+  await waitForLayout(inputWidth + ' === 344', 'Right grows the input pane');
+  await press('Left');
+  await waitForLayout(inputWidth + ' === 320', 'Left shrinks the input pane');
+  assert.equal(await js(project + ".inert && getComputedStyle(" + project + ").visibility === 'hidden'"), true);
+  await js(curve + '.scrollTop = 100');
+  const { x, y } = await js('(() => { const r = ' + divider + '.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()');
+  window.webContents.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
+  window.webContents.sendInputEvent({ type: 'mouseMove', x: x + 351, y, modifiers: ['leftbuttondown'] });
+  await waitForLayout(inputWidth + ' === 671 && ' + project + '.inert', '671px remains tabbed');
+  window.webContents.sendInputEvent({ type: 'mouseMove', x: x + 352, y, modifiers: ['leftbuttondown'] });
+  window.webContents.sendInputEvent({ type: 'mouseUp', x: x + 352, y, button: 'left', clickCount: 1 });
+  await waitForLayout(inputWidth + ' === 672 && !' + project + '.inert', 'dragging to 672px shows both sections');
+  assert.equal(await js(project + '.getBoundingClientRect().right < ' + curve + '.getBoundingClientRect().left'), true);
+  assert.equal(await js(curve + '.scrollTop'), 100, 'widening keeps the curve inputs scroll position');
+  await press('End');
+  await waitForLayout(results + '.offsetWidth === 500', 'End preserves the minimum results width');
+
+  await js(projectName + '.focus(); ' + projectName + '.select()');
+  await window.webContents.insertText('Divider acceptance');
+  window.setSize(1040, 760, false);
+  await waitForLayout(curve + '.inert && !' + project + '.inert', 'narrowing keeps the focused project tab visible');
+  assert.equal(await js('document.activeElement === ' + projectName), true, 'narrowing preserves focus');
+  assert.equal(await js(projectName + ".value"), 'Divider acceptance', 'narrowing preserves the edited value');
+  assert.ok(await js(inputWidth + ' >= 320 && ' + results + '.offsetWidth >= 500'), 'both panes remain usable at minimum native width');
+
+  const unzoomedWidth = await js('innerWidth');
+  for (const zoom of [1.25, 1.5]) {
+    window.webContents.setZoomFactor(zoom);
+    await waitForLayout(`Math.abs(innerWidth - ${unzoomedWidth / zoom}) <= 2`, `renderer reaches ${zoom * 100}% zoom`);
+    await waitForLayout('!' + divider + ' && ' + results + '.offsetTop > ' + curve + '.offsetTop', 'high zoom stacks the inputs above the results');
+    assert.ok(await js("document.querySelector('.desktop-workspace').scrollHeight > innerHeight"), 'the stacked workspace can scroll to the results and exports');
+  }
+  window.webContents.setZoomFactor(1);
+  window.setSize(1440, 960, false);
+  await waitForLayout('!' + curve + '.inert && !' + project + '.inert', 'widening restores the preferred split');
+  assert.equal(await js(projectName + '.value'), 'Divider acceptance');
+  assert.equal(await js(curve + '.scrollTop'), 100, 'returning to the combined view restores curve scroll');
+  console.log('PASS: mouse and keyboard resize, 672px combined inputs, pane minimums, focus, values, scroll and 125%/150% zoom.');
+
   for (const theme of ['light','dark']) {
     nativeTheme.themeSource=theme;
     const expectedPaper=theme==='dark'?'#0e1714':'#eef3f1';

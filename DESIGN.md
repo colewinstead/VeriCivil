@@ -148,9 +148,9 @@ The build has no separate display typography role. Its application title is a co
 
 ## Layout
 
-The renderer fills the window and contains a toolbar, input-context navigation, two-pane workspace, export region, and footer. The workspace is a grid with a fixed inspector (`360px`) and a flexible review area, separated by a compact gap (`14px`). Both panes scroll independently; exports sit below them as a non-growing region.
+The renderer fills the window and contains a toolbar, input-context navigation, two-pane workspace, export region, and footer. The `16px` divider resizes the inputs and results, with respective minimums of `320px` and `500px`. At an input width of `672px`, Project & LandXML and Curve inputs appear side by side. Both input sections and the results scroll independently.
 
-At widths at or below the desktop breakpoint (`1200px`), the inspector narrows (`330px`), the diagram's station inspector moves underneath the plot, and overlay coordinate context moves onto a second export row. The desktop window has a minimum size (`1040 × 700px`); this is a desktop system rather than a phone layout.
+The input workspace starts at `360px`, or `330px` at window content widths of `1200px` and below. At the same window breakpoint, overlay coordinate context moves onto a second export row. The diagram's station inspector moves under the plot when the analysis area is `620px` wide or narrower. The native window has a minimum size of `1040 × 700px`. At higher zoom, the inputs and results stack if the viewport cannot fit both pane minimums, and exports remain reachable by scrolling.
 
 Panel padding is comfortable within a dense app (`18px`). Fields separate vertically (`14px`), with compact label gaps (`6px`). The review order is metrics, warnings, diagram, criteria, lane events, then lookup. Plot height follows available window height using `clamp(160px, calc(100dvh - 560px), 300px)`; expanded analysis uses the available window.
 
@@ -176,7 +176,7 @@ Raised neutral fields with reading ink, divider borders, teal carets, and a mini
 
 ### Navigation
 
-Curve inputs and Project & LandXML are compact toggle buttons. The selected control uses panel fill, a divider border, and review teal text, with `aria-pressed` conveying state. Diagram tabs use a teal inset underline (`2px`) and panel fill when active. Native application menus provide file and editing actions.
+Curve inputs and Project & LandXML are compact toggle buttons in the tabbed inspector. The selected control uses panel fill, a divider border, and review teal text, with `aria-pressed` conveying state. When both sections are visible, the buttons move focus to their respective sections. Diagram tabs use a teal inset underline (`2px`) and panel fill when active. Native application menus provide file and editing actions.
 
 ### Cards / Containers
 

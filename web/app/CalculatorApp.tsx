@@ -8,6 +8,7 @@ import { reverseAdviceReady, reverseRadiusRequest, reverseTangentRequest } from 
 import { CASE_II_DEFAULTS, CaseIIInputs, CaseIIResults } from "./CaseIICarriageways";
 import type { DesktopBranding, DesktopHost, DesktopProject } from "../lib/desktop";
 import DesktopUpdates from "./DesktopUpdates";
+import { useDesktopSplit } from "../desktop/useDesktopSplit";
 import { requiresCompoundCalculation } from "../lib/qa-findings";
 import { curveInputValues, editLandxmlInputs, mergeCurveInputs, type LandxmlInputs } from "../lib/curve-inputs";
 import { createStationInspection } from "../lib/station-inspection";
@@ -17,7 +18,7 @@ import releaseInfo from "./generated/release-info.json";
 /* Browser worker responses mirror dynamically typed Python dictionaries. */
 /* eslint-disable @typescript-eslint/no-explicit-any, @next/next/no-html-link-for-pages */
 
-import { ChangeEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChangeEvent, Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   allows,
   CAPABILITIES,
@@ -173,7 +174,16 @@ function TangentLengths({ result }: { result: Dict }) {
 }
 
 export default function CalculatorApp({ desktop, desktopBranding, intro }: { desktop?: DesktopHost; desktopBranding?: DesktopBranding; intro?: ReactNode } = {}) {
-  const [inspectorTab, setInspectorTab] = useState("curve");
+  const [inspectorTab, setInspectorTab] = useState<"curve" | "project">("curve");
+  const split = useDesktopSplit();
+  const combinedInputs = !!desktop && split.combined;
+  const InputWorkspace = desktop ? "div" : Fragment;
+  const curvePanel = useRef<HTMLElement>(null);
+  const projectPanel = useRef<HTMLElement>(null);
+  const selectInspector = (tab: "curve" | "project") => {
+    setInspectorTab(tab);
+    if (combinedInputs) (tab === "curve" ? curvePanel : projectPanel).current?.focus({ preventScroll: true });
+  };
   // Generated release changes must restart retained workers during local hot reload.
   const expectedApplicationVersion = releaseInfo.application_version;
   const expectedEngineVersion = releaseInfo.calculation_engine_version;
@@ -1226,7 +1236,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
   const desktopCompany = desktopBranding?.companyLabel ?? "VeriCivil";
   const desktopLabel = desktopBranding?.desktopLabel ?? "Free desktop app";
   return (
-    <main className={`app-shell${desktop ? " desktop-workspace" : ""}`} data-inspector={desktop ? inspectorTab : undefined}>
+    <main className={`app-shell${desktop ? " desktop-workspace" : ""}`} data-stacked={desktop && split.stacked ? "" : undefined}>
       {desktop ? <header className="desktop-toolbar">
         <div><h1>{desktopBranding?.headerTitle ?? "Superelevation"}</h1>{(desktopCompany || desktopLabel) && <span>{desktopCompany}{desktopLabel && <span className="desktop-preview-label">{desktopLabel}</span>}</span>}</div>
         <div className={`desktop-runtime ${runtime}`} role="status"><i />{runtime === "ready" ? "Offline engine ready" : runtimeMessage}</div>
@@ -1260,7 +1270,10 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
         </div>
       </section>}
 
-      {desktop ? <div className="desktop-context"><nav aria-label="Input workspace"><button aria-pressed={inspectorTab === "curve"} onClick={() => setInspectorTab("curve")}>Curve inputs</button><button aria-pressed={inspectorTab === "project"} onClick={() => setInspectorTab("project")}>Project & LandXML{dirty ? " · Unsaved" : ""}</button></nav><span>Local files · No uploads · App {manifest?.application_version || "…"}</span></div> : <div className="privacy-strip"><strong>Local calculations</strong><span>DOT standard, speed, radius, and PC/PT are collected without account linkage. LandXML retention is controlled below. <a href="/privacy">Privacy details</a></span><span className="version">App {manifest?.application_version || "…"} · Engine {manifest?.calculation_engine_version || "…"}</span></div>}
+      {desktop ? <div className="desktop-context"><nav aria-label="Input workspace">
+        <button aria-controls="desktop-curve-inputs" aria-pressed={combinedInputs ? undefined : inspectorTab === "curve"} onClick={() => selectInspector("curve")}>Curve inputs</button>
+        <button aria-controls="desktop-project-inputs" aria-pressed={combinedInputs ? undefined : inspectorTab === "project"} onClick={() => selectInspector("project")}>Project & LandXML{dirty ? " · Unsaved" : ""}</button>
+      </nav><span>Local files · No uploads · App {manifest?.application_version || "…"}</span></div> : <div className="privacy-strip"><strong>Local calculations</strong><span>DOT standard, speed, radius, and PC/PT are collected without account linkage. LandXML retention is controlled below. <a href="/privacy">Privacy details</a></span><span className="version">App {manifest?.application_version || "…"} · Engine {manifest?.calculation_engine_version || "…"}</span></div>}
 
       {intro}
 
@@ -1268,9 +1281,14 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
 
       {goreOpen && isAashto ? <GoreCrossSlopeCheck call={call} close={() => setGoreOpen(false)}
         ready={runtime === "ready"} projectXml={landxml?.source} requestLandxml={() => requestCapability(CAPABILITIES.landxml)} /> : <>
-      <div className="workspace">
-        <aside className="panel project-panel">
-          <div className="panel-heading"><div><p className="step">01</p><h2>Project</h2></div>{dirty && <span className="dirty">Unsaved</span>}</div>
+      <div className="workspace" ref={desktop ? split.workspaceRef : undefined}
+        style={desktop && !split.stacked ? { gridTemplateColumns: split.columns } : undefined}>
+        <InputWorkspace {...(desktop ? { id: "desktop-input-workspace", className: "desktop-input-workspace", "data-combined": combinedInputs ? "" : undefined } : {})}>
+        <aside className="panel project-panel" id={desktop ? "desktop-project-inputs" : undefined}
+          inert={!!desktop && !combinedInputs && inspectorTab !== "project"} ref={projectPanel}
+          tabIndex={desktop ? -1 : undefined} aria-labelledby={desktop ? "desktop-project-heading" : undefined}
+          onFocusCapture={combinedInputs ? () => setInspectorTab("project") : undefined}>
+          <div className="panel-heading"><div><p className="step">01</p><h2 id={desktop ? "desktop-project-heading" : undefined}>Project</h2></div>{dirty && <span className="dirty">Unsaved</span>}</div>
           <div className="button-grid"><button onClick={newProject}>New</button>{desktop ? <button disabled={runtime !== "ready" || !!busy} onClick={() => void desktop.openProjectDialog().catch(reason => setError(String(reason)))}>Open…</button> : allows(entitlement, CAPABILITIES.projectFiles) ? <label className="button">Open<input ref={projectInputRef} type="file" accept=".json,.vericivil,application/json" onChange={loadProject} /></label> : <button onClick={() => requestCapability(CAPABILITIES.projectFiles)}>Open {proChip(CAPABILITIES.projectFiles)}</button>}<button onClick={saveProject} disabled={runtime !== "ready"}>Save {proChip(CAPABILITIES.projectFiles)}</button></div>
           {entitlement.plan === "free" && <button className="sample-button" onClick={loadSampleCalculation}>Load synthetic sample <span>Free</span></button>}
           {input("project_name", "Project name")}{input("route_name", "Route name")}
@@ -1319,8 +1337,11 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
           <div className="button-grid"><button onClick={addCurve} disabled={adviceMode || compoundPreviewPending}>Add {proChip(CAPABILITIES.multiCurve)}</button><button onClick={updateCurve} disabled={adviceMode}>{landxml && landxmlPreset >= 0 && !calculation ? "Save curve inputs" : "Update"} {proChip(CAPABILITIES.multiCurve)}</button><button onClick={removeCurve}>Remove</button></div>
         </aside>
 
-        <section className="panel inputs-panel">
-          <div className="panel-heading"><div><p className="step">02</p><h2>Curve inputs</h2></div><span className="required-note">* Required</span></div>
+        <section className="panel inputs-panel" id={desktop ? "desktop-curve-inputs" : undefined}
+          inert={!!desktop && !combinedInputs && inspectorTab !== "curve"} ref={curvePanel}
+          tabIndex={desktop ? -1 : undefined} aria-labelledby={desktop ? "desktop-curve-heading" : undefined}
+          onFocusCapture={combinedInputs ? () => setInspectorTab("curve") : undefined}>
+          <div className="panel-heading"><div><p className="step">02</p><h2 id={desktop ? "desktop-curve-heading" : undefined}>Curve inputs</h2></div><span className="required-note">* Required</span></div>
           {(landxml?.curve_presets?.length || 0) > 0 && <label className="field full"><span>LandXML curve</span><select value={landxmlPreset} onChange={(e) => {
             const index = Number(e.target.value);
             if (index >= 0) { setInputScope("curve"); applyPreset(index); }
@@ -1409,6 +1430,10 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
           <div className="compute-bar">{!reverseTangentMode && <label className="check"><input type="checkbox" checked={inputs.station_format} onChange={(e) => update("station_format", e.target.checked)} /> Station format</label>}<span className="auto-status">{calculateSelectedCurves ? "Inputs kept · calculate selected curves" : "Calculates automatically"}</span><button onClick={() => { setInputs((current) => ({ ...INITIAL_INPUTS, project_name: current.project_name, route_name: current.route_name })); setCalculation(null); }}>Clear curve</button><button className="primary" onClick={calculateSelectedCurves ? addAll : calculate} disabled={runtime !== "ready" || !!busy}>{busy || (calculateSelectedCurves ? "Calculate selected curves" : findingRadii ? "Find passing radii" : adviceMode ? "Check lengths" : calculation ? "Recompute now" : "Compute now")}</button></div>
         </section>
 
+        </InputWorkspace>
+        {desktop && !split.stacked && <div className="desktop-pane-divider" tabIndex={0} role="separator"
+          aria-label="Resize input workspace" aria-controls="desktop-input-workspace" aria-orientation="vertical"
+          {...split.dividerProps} />}
         <section className="panel results-panel">
           <div className="panel-heading"><div><p className="step">03</p><h2>{reverseTangentMode ? "Required reverse-curve tangent" : lengthCheckMode ? "Transition Lengths" : "Results"}</h2></div>{(result || lengthCheckResult || reverseTangentResult) && <span className="criteria-tag">{criteria.governing_authority || "Criteria"} sources recorded</span>}</div>
           {findingRadii ? <ReverseRadiusResults key={calculationKey}

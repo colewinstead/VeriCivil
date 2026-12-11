@@ -95,7 +95,9 @@ After merge to `main`, desktop and browser builds run against the merged source.
 
 ## Interface and file handling
 
-Curve inputs and Project & LandXML share a scrolling inspector beside the larger engineering review area. The application follows the system light/dark appearance. File → New/Open/Save uses the same React handlers as the toolbar. Native Save dialogs choose the destination for projects and PDF/CSV/DXF exports. Cancellation preserves the unsaved state; writes use a temporary file and rename so a failed write does not truncate an existing project. Each export is limited to 64 MiB.
+Drag the divider to resize the input workspace and results. With the divider focused, use Left/Right Arrow to resize or Home/End to set the minimum or maximum width. Widen the inputs to see Project & LandXML and Curve inputs side by side. Narrow the inputs to return to tabs.
+
+The application follows the system light/dark appearance. File → New/Open/Save uses the same React handlers as the toolbar. Native Save dialogs choose the destination for projects and PDF/CSV/DXF exports. Cancellation preserves the unsaved state; writes use a temporary file and rename so a failed write does not truncate an existing project. Each export is limited to 64 MiB.
 
 The renderer is sandboxed, has context isolation enabled, and has no Node integration. The preload exposes only saving and menu events. Assets are served from a confined custom protocol; outbound HTTP/WebSocket requests, window navigation, and permissions are restricted. The native save handler validates the requesting frame, filename, type, and size. Standard input file pickers handle local imports.
 
