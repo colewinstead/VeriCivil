@@ -366,6 +366,23 @@ original.start().then(async (window) => {
   assert.match(await radiusResult('Compatible radius ranges'), /Curve 1 with Curve 2 held at 3500 ft/);
   await setReverseField('Radius task','check');
   console.log('PASS: reverse-radius search displays partner-specific ranges in Electron.');
+  const profileOption = prefix => window.webContents.executeJavaScript(
+    `Array.from(document.querySelectorAll('option')).find(option=>option.value.startsWith(${JSON.stringify(prefix)}))?.value`);
+  await setReverseField('Governing standard', await profileOption('tdot'));
+  await setReverseField('Manual calculation', 'lengths');
+  await setReverseField('Design speed', '60');
+  await setReverseField('Curve radius (ft)', '5420');
+  await window.webContents.executeJavaScript(
+    "Array.from(document.querySelectorAll('.inputs-panel label')).find(label => label.textContent.trim() === 'Use spirals').querySelector('input').click()");
+  assert.match(await radiusResult('Spiral per end (ft)'), /Normal crown\s+0\.00\s+0\.00\s+120\.00/);
+  await setReverseField('Manual calculation', 'transitions');
+  await setReverseField('TS station', '0');
+  await setReverseField('SC station', '120');
+  await setReverseField('CS station', '500');
+  await setReverseField('ST station', '620');
+  assert.match(await radiusResult('After ST (ft)'), /Normal crown\s+0\.00\s+0\.00/);
+  await setReverseField('Governing standard', await profileOption('aashto'));
+  console.log('PASS: TDOT RD18 spiral and tangent lengths appear in both Electron workflows.');
   const goreXml = execFileSync(python, ['-c', [
     'from test_super_gore_geometry import alignment, document, line, synthetic_alignment',
     'spiral = synthetic_alignment(200,300,"right")[0].split("<Alignments>")[1].split("</Alignments>")[0]',

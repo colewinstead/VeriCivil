@@ -170,6 +170,22 @@ def relative_gradient(speed_mph: float) -> float:
     return RELATIVE_GRADIENTS[speed]
 
 
+RD18_REVISION = "2026-10-30"
+RD18_DRAWINGS = "https://www.tn.gov/tdot/state-engineering-technical-training/production-support/standard-drawings-library/standard-roadway-drawings/roadway-design-standards.html"
+RD18_GRADIENTS = dict(zip(RURAL_SPEEDS, (0.0080, 0.0073, 0.0066, 0.0062, 0.0058, 0.0054,
+                                        0.0050, 0.0050, 0.0050, 0.0050, 0.0050)))
+
+
+def rd18_spiral_criteria(speed: float, radius: float, area: str) -> tuple[dict, float]:
+    # The 2026 RD18-LR desirable tables retain the RD11 radius/rate thresholds.
+    # Their runoff lengths use the revised RD18-SE-1 relative gradients.
+    lookup = lookup_superelevation(speed, radius, area)
+    if lookup.get("below_minimum_radius"):
+        raise ValueError(f"Radius is below the TDOT RD18 minimum of {lookup['minimum_radius']:g} ft.")
+    lookup["source"] = lookup["source"].replace("RD11", "RD18")
+    return lookup, RD18_GRADIENTS[validate_speed(speed, area)]
+
+
 def lane_factors(total_lanes: float) -> tuple[float, float, int]:
     rounded = int(round(total_lanes))
     if not isclose(total_lanes, rounded, abs_tol=1e-9) or rounded not in LANE_FACTORS:

@@ -248,6 +248,9 @@ def applicable_standard_drawings(results: dict[str, Any]) -> list[str]:
         speed = 0.0
 
     if profile_id == TDOT_PROFILE_ID:
+        if results.get("transition_method") == "tdot_rd18_spiral":
+            rate = "RD18-LR-1" if area.startswith("urban") else "RD18-LR-2"
+            return [f"TDOT STD. DWG {sheet}" for sheet in (rate, "RD18-SE-1", "RD18-SE-2", "RD18-SE-2A")]
         rate_drawing = "RD11-LR-1" if area.startswith("urban") else "RD11-LR-2"
         transition_drawings = ["RD11-SE-3", "RD11-SE-3A"] if (
             facility.startswith("divided") or "edge" in facility
@@ -296,6 +299,10 @@ def calculation_sources(results: dict[str, Any]) -> list[dict[str, str]]:
     normal_crown_only = bool(results.get("normal_crown_only"))
 
     if profile_id == TDOT_PROFILE_ID:
+        if results.get("transition_method") == "tdot_rd18_spiral":
+            return [_source("Rate and runoff", results["r_note"]),
+                    _source("Transition lengths", "TDOT STD. DWG RD18-SE-1"),
+                    _source("Transition placement", "TDOT STD. DWG RD18-SE-2 General Note 2 and RD18-SE-2A")]
         return _tdot_calculation_sources(results, overrides, area, facility, normal_crown_only)
     if profile_id == AASHTO_PROFILE_ID:
         return deepcopy(metadata.get("calculation_sources", []))

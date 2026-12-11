@@ -789,6 +789,13 @@ def export_pdf(path: str, curves: Iterable[dict], corridor_qa: dict | None = Non
                 if results.get("spiral_lengths"):
                     lengths=results["spiral_lengths"]
                     input_rows.append(("Spiral actual / required",_text(f"Entry {lengths['entry_actual_ft']:.3f} ft; exit {lengths['exit_actual_ft']:.3f} ft; required {lengths['required_ft']:.3f} ft ({lengths['placement']})")))
+        elif results.get("transition_method") == "tdot_rd18_spiral":
+            station_rows = [(name, _station(results, station)) for name, station in results["alignment_anchors"].items()]
+            lengths = results["spiral_lengths"]
+            input_rows.extend([
+                ("Minimum spiral for superelevation", _number(lengths["required_ft"], 2, " ft")),
+                ("Tangent needed for superelevation", "0 ft before TS and 0 ft after ST"),
+            ])
         elif not results.get("normal_crown_only") and results.get("transition_method") == "tdot_simple_curve_half_total":
             station_rows = [
                 ("Start normal crown", _station(results, results.get("pnc_ft"))),
