@@ -371,6 +371,13 @@ original.start().then(async (window) => {
     `Array.from(document.querySelectorAll('option')).find(option=>option.value.startsWith(${JSON.stringify(prefix)}))?.value`);
   await window.webContents.executeJavaScript(
     "Array.from(document.querySelectorAll('button')).find(button => button.textContent.trim() === 'Clear curve').click()");
+  await setReverseField('Manual calculation', 'lengths');
+  await setReverseField('Design speed', '65');
+  await setReverseField('Curve radius (ft)', '4000');
+  assert.match(await radiusResult('After PT (ft)'), /Normal crown\s+149\.80\s+149\.80/);
+  await setReverseField('Curve radius (ft)', '3000');
+  assert.match(await radiusResult('172.90'), /Normal crown\s+172\.90\s+172\.90/);
+  console.log('PASS: MDOT circular length results stay visible while making inputs.');
   await setReverseField('Governing standard', await profileOption('tdot'));
   await setReverseField('Manual calculation', 'lengths');
   await setReverseField('Design speed', '60');
