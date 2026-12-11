@@ -175,7 +175,11 @@ function TangentLengths({ result }: { result: Dict }) {
 
 export default function CalculatorApp({ desktop, desktopBranding, intro }: { desktop?: DesktopHost; desktopBranding?: DesktopBranding; intro?: ReactNode } = {}) {
   const [inspectorTab, setInspectorTab] = useState<"curve" | "project">("curve");
-  const split = useDesktopSplit();
+  const inspectorNavigation = useRef<HTMLElement>(null);
+  const moveFocusToInputTab = useCallback(() => {
+    inspectorNavigation.current?.querySelector<HTMLButtonElement>(`[aria-controls="desktop-${inspectorTab}-inputs"]`)?.focus({ preventScroll: true });
+  }, [inspectorTab]);
+  const split = useDesktopSplit(moveFocusToInputTab);
   const combinedInputs = !!desktop && split.combined;
   const InputWorkspace = desktop ? "div" : Fragment;
   const curvePanel = useRef<HTMLElement>(null);
@@ -1270,7 +1274,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
         </div>
       </section>}
 
-      {desktop ? <div className="desktop-context"><nav aria-label="Input workspace">
+      {desktop ? <div className="desktop-context"><nav ref={inspectorNavigation} aria-label="Input workspace">
         <button aria-controls="desktop-curve-inputs" aria-pressed={combinedInputs ? undefined : inspectorTab === "curve"} onClick={() => selectInspector("curve")}>Curve inputs</button>
         <button aria-controls="desktop-project-inputs" aria-pressed={combinedInputs ? undefined : inspectorTab === "project"} onClick={() => selectInspector("project")}>Project & LandXML{dirty ? " · Unsaved" : ""}</button>
       </nav><span>Local files · No uploads · App {manifest?.application_version || "…"}</span></div> : <div className="privacy-strip"><strong>Local calculations</strong><span>DOT standard, speed, radius, and PC/PT are collected without account linkage. LandXML retention is controlled below. <a href="/privacy">Privacy details</a></span><span className="version">App {manifest?.application_version || "…"} · Engine {manifest?.calculation_engine_version || "…"}</span></div>}

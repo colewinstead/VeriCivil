@@ -248,6 +248,7 @@ original.start().then(async (window) => {
   assert.equal(await js(projectName + ".value"), 'Divider acceptance', 'narrowing preserves the edited value');
   assert.ok(await js(inputWidth + ' >= 320 && ' + results + '.offsetWidth >= 500'), 'both panes remain usable at minimum native width');
 
+  await js(divider + '.focus()');
   const unzoomedWidth = await js('innerWidth');
   for (const zoom of [1.25, 1.5]) {
     window.webContents.setZoomFactor(zoom);
@@ -255,6 +256,7 @@ original.start().then(async (window) => {
     await waitForLayout('!' + divider + ' && ' + results + '.offsetTop > ' + curve + '.offsetTop', 'high zoom stacks the inputs above the results');
     assert.ok(await js("document.querySelector('.desktop-workspace').scrollHeight > innerHeight"), 'the stacked workspace can scroll to the results and exports');
   }
+  assert.equal(await js("document.activeElement === document.querySelector('button[aria-controls=desktop-project-inputs]')"), true, 'stacking transfers focus from the divider to the selected input tab');
   window.webContents.setZoomFactor(1);
   window.setSize(1440, 960, false);
   await waitForLayout('!' + curve + '.inert && !' + project + '.inert', 'widening restores the preferred split');

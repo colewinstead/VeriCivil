@@ -6,20 +6,29 @@ const DIVIDER_WIDTH = 16;
 const COMBINED_INPUT_WIDTH = 672;
 const KEYBOARD_STEP = 24;
 
-export function useDesktopSplit() {
-  const [workspaceWidth, setWorkspaceWidth] = useState<number>();
+export function useDesktopSplit(moveFocusToInputTab: () => void) {
+  const [workspaceWidth, setWorkspaceWidth] = useState(1408);
+  const [defaultWidth, setDefaultWidth] = useState(360);
   const [preferredWidth, setPreferredWidth] = useState<number>();
-  const dragOffset = useRef(0);
+  const dividerRef = useRef<HTMLDivElement>(null);
+  const dragStart = useRef({ clientX: 0, inputWidth: 0 });
   const workspaceRef = useCallback((element: HTMLDivElement | null) => {
     if (!element) return;
-    const observer = new ResizeObserver(([entry]) => setWorkspaceWidth(Math.floor(entry.contentRect.width)));
+    const observer = new ResizeObserver(([entry]) => {
+      const width = Math.floor(entry.contentRect.width);
+      const document = element.ownerDocument;
+      if (width < MIN_INPUT_WIDTH + DIVIDER_WIDTH + MIN_RESULTS_WIDTH && dividerRef.current === document.activeElement) {
+        moveFocusToInputTab();
+      }
+      setWorkspaceWidth(width);
+      setDefaultWidth(document.documentElement.clientWidth <= 1200 ? 330 : 360);
+    });
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [moveFocusToInputTab]);
 
-  const maxWidth = (workspaceWidth ?? 1408) - DIVIDER_WIDTH - MIN_RESULTS_WIDTH;
+  const maxWidth = workspaceWidth - DIVIDER_WIDTH - MIN_RESULTS_WIDTH;
   const stacked = maxWidth < MIN_INPUT_WIDTH;
-  const defaultWidth = workspaceWidth !== undefined && workspaceWidth <= 1168 ? 330 : 360;
   const clampWidth = (width: number) => Math.max(MIN_INPUT_WIDTH, Math.min(maxWidth, width));
   const inputWidth = clampWidth(preferredWidth ?? defaultWidth);
 
@@ -40,16 +49,15 @@ export function useDesktopSplit() {
     if (event.button !== 0 || !event.isPrimary) return;
     event.preventDefault();
     const divider = event.currentTarget;
-    dragOffset.current = event.clientX - divider.getBoundingClientRect().left;
+    dragStart.current = { clientX: event.clientX, inputWidth };
     divider.focus({ preventScroll: true });
     divider.setPointerCapture(event.pointerId);
   }
 
   function resizeWithPointer(event: PointerEvent<HTMLDivElement>) {
-    const divider = event.currentTarget;
-    if (!divider.hasPointerCapture(event.pointerId)) return;
-    const workspaceLeft = divider.parentElement!.getBoundingClientRect().left;
-    setPreferredWidth(clampWidth(Math.round(event.clientX - workspaceLeft - dragOffset.current)));
+    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+    const start = dragStart.current;
+    setPreferredWidth(clampWidth(Math.round(start.inputWidth + event.clientX - start.clientX)));
   }
 
   return {
@@ -58,6 +66,7 @@ export function useDesktopSplit() {
     combined: !stacked && inputWidth >= COMBINED_INPUT_WIDTH,
     columns: `${inputWidth}px ${DIVIDER_WIDTH}px minmax(0, 1fr)`,
     dividerProps: {
+      ref: dividerRef,
       "aria-valuemin": MIN_INPUT_WIDTH,
       "aria-valuemax": maxWidth,
       "aria-valuenow": inputWidth,

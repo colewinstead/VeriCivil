@@ -158,7 +158,7 @@ Panel padding is comfortable within a dense app (`18px`). Fields separate vertic
 
 ## Elevation & Depth
 
-The desktop is flat at rest. Solid panel surfaces, raised neutral fills, and fine borders establish grouping; primary panes have no shadows. A transient message alone receives the small floating shadow (`0 8px 24px #0002`). Focus is shown with a teal outline (`2px`, offset `3px`), with the inherited field focus treatment retained. Button state transitions inherit the shared duration (`.16s ease`) without movement. Reduced-motion preferences remove transitions.
+The desktop is flat at rest. Solid panel surfaces, raised neutral fills, and fine borders establish grouping; primary panes have no shadows. A transient message alone receives the small floating shadow (`0 8px 24px #0002`). Focus is shown with a teal outline (`2px`, offset `3px`), with the inherited field focus treatment retained. The divider and input panels use inset focus outlines to keep the ring within their bounds. Button state transitions inherit the shared duration (`.16s ease`) without movement. Reduced-motion preferences remove transitions.
 
 ## Shapes
 

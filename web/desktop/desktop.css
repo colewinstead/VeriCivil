@@ -104,7 +104,8 @@ button:disabled { opacity: .55; }
 .desktop-workspace .analysis-tabs .expand-analysis { background: var(--raised); border-color: var(--line); }
 .desktop-workspace .diagram-layout { grid-template-columns: minmax(0, 1fr) 200px; }
 .desktop-workspace .diagram-inspector { padding: 14px; }
-.desktop-workspace .chart-tools { flex-wrap: wrap; }
+.desktop-workspace .chart-frame { padding-top: 7px; }
+.desktop-workspace .chart-tools { position: static; margin: 0 5px 4px 9px; flex-wrap: wrap; }
 .desktop-workspace .chart-tools button { background: var(--panel); color: var(--ink); font-size: 13px; }
 .desktop-workspace .chart-canvas { height: 300px; }
 .desktop-workspace .recharts-cartesian-axis-tick text, .desktop-workspace .recharts-reference-line text { fill: var(--muted); }
