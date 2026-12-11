@@ -348,10 +348,11 @@ original.start().then(async (window) => {
   const radiusResult = async (words) => {
     for (let attempt = 0; attempt < 200; attempt++) {
       const body = await window.webContents.executeJavaScript("document.querySelector('.results-panel').innerText");
-      if (body.includes(words)) return body;
+      if (body.toLowerCase().includes(words.toLowerCase())) return body;
       await new Promise(resolve => setTimeout(resolve, 50));
     }
-    throw new Error('Missing radius search result: ' + words);
+    throw new Error('Missing result: ' + words + '\n' + await window.webContents.executeJavaScript(
+      "document.querySelector('.results-panel').innerText + '\\n' + (document.querySelector('.notice.error')?.innerText ?? '')"));
   };
   assert.match(await radiusResult('Compatible radius ranges'), /Curve 1 with Curve 2 held at/);
   assert.equal(await window.webContents.executeJavaScript("!!Array.from(document.querySelectorAll('.inputs-panel label span')).find(span => span.textContent.trim() === 'Curve 2 radius (ft) *')"), false);
@@ -368,6 +369,8 @@ original.start().then(async (window) => {
   console.log('PASS: reverse-radius search displays partner-specific ranges in Electron.');
   const profileOption = prefix => window.webContents.executeJavaScript(
     `Array.from(document.querySelectorAll('option')).find(option=>option.value.startsWith(${JSON.stringify(prefix)}))?.value`);
+  await window.webContents.executeJavaScript(
+    "Array.from(document.querySelectorAll('button')).find(button => button.textContent.trim() === 'Clear curve').click()");
   await setReverseField('Governing standard', await profileOption('tdot'));
   await setReverseField('Manual calculation', 'lengths');
   await setReverseField('Design speed', '60');
