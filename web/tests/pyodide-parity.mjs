@@ -701,4 +701,20 @@ assert.equal(stone.result.segments[0].equivalent_width_both_sides_ft, 2);
 assert.equal(stone.result.totals.cubic_feet, 1600);
 assert.equal(stone.result.totals.base_tons, 100);
 
+const tdotSpiralInputs = {
+  criteria_profile: "tdot", alignment_type: "spiral", area: "rural", speed: "60", radius: "5420",
+};
+for (const [operation, inputs] of [
+  ["required_curve_lengths", tdotSpiralInputs],
+  ["calculate", { ...tdotSpiralInputs, ts: "0", pc: "120", pt: "500", st: "620" }],
+]) {
+  const request = { entitlement: proEntitlement, inputs };
+  const response = browser(operation, request);
+  assert.deepEqual(response, native(operation, request));
+  const result = response.results || response;
+  assert.deepEqual([result.e, result.Lr, result.Lt], [0.03, 72, 48]);
+  assert.equal(result.tangent_lengths.rows.roadway.approach_ft, 0);
+  assert.equal(result.tangent_lengths.rows.roadway.departure_ft, 0);
+}
+
 console.log("Pyodide superelevation and crushed stone base parity passed.");

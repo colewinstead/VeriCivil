@@ -1352,7 +1352,7 @@ def _calculate_tdot_superelevation(
     Lt_manual_input: str,
     station_equations: list[dict] | None,
     alignment_station_range: tuple[float, float] | None,
-    *, lengths_only: bool = False,
+    *, lengths_only: bool = False, spiral_options: dict | None = None,
 ) -> dict:
     """Calculate the TDOT RD11 table profile without changing MDOT behavior."""
     speed_mph = parse_required(speed_input, "Design speed")
@@ -1382,10 +1382,24 @@ def _calculate_tdot_superelevation(
             "RD11-SE-3/3A are recorded as supporting sources, but this release intentionally blocks "
             "divided output rather than applying the undivided lane geometry."
         )
-    lookup = tdot_criteria.lookup_superelevation(speed_mph, radius_ft, area)
+    if spiral_options is not None:
+        if not all(math.isfinite(value) for value in (speed_mph, radius_ft, lane_width_ft, lanes_rotated, normal_crown)):
+            raise ValueError("TDOT RD18 spiral inputs must be finite.")
+        if lanes_rotated not in {2, 3, 5}:
+            raise ValueError("TDOT RD18-SE-2/2A spiral placement supports 2, 3, or 5 undivided lanes.")
+        if any(value is not None for value in (e_manual, L_manual, Lt_manual)) or str(rel_grad_input or "").strip():
+            raise ValueError("TDOT RD18 spiral calculations use published rates and transition lengths.")
+        if spiral_options.get("linear_unit") not in (None, "", "foot", "Foot", "USSurveyFoot", "internationalFoot"):
+            raise ValueError("TDOT RD18 spiral calculations require foot-based stationing.")
+        lookup, rd18_gradient = tdot_criteria.rd18_spiral_criteria(speed_mph, radius_ft, area)
+    else:
+        lookup = tdot_criteria.lookup_superelevation(speed_mph, radius_ft, area)
     n1, bw, lanes_used = tdot_criteria.lane_factors(lanes_rotated)
 
-    if str(rel_grad_input or "").strip():
+    if spiral_options is not None:
+        relative_gradient = rd18_gradient
+        rel_grad_note = "Using TDOT STD. DWG RD18-SE-1 maximum relative gradient."
+    elif str(rel_grad_input or "").strip():
         relative_gradient, rel_grad_note = parse_relative_gradient(rel_grad_input, speed_mph)
         rel_grad_note = rel_grad_note or "Using user-entered relative gradient."
     else:
@@ -1397,6 +1411,8 @@ def _calculate_tdot_superelevation(
     e = float(e_manual) if e_manual is not None else float(lookup["e"])
     if e < 0:
         raise ValueError("Superelevation rate e cannot be negative.")
+    if spiral_options is not None and 0 < e < normal_crown:
+        raise ValueError("TDOT RD18 spiral placement requires normal crown no steeper than the design rate.")
     e_source = "Manual" if e_manual is not None else str(lookup["source"])
     e_note = (
         "Engineer-entered TDOT superelevation-rate override; confirm the applicable design exception."
@@ -1434,7 +1450,7 @@ def _calculate_tdot_superelevation(
     warnings: list[str] = []
     if lookup.get("below_minimum_radius") and e_manual is None:
         warnings.append(str(lookup["note"]))
-    if speed_mph >= 50 and e >= 0.03:
+    if spiral_options is None and speed_mph >= 50 and e >= 0.03:
         warnings.append(
             "TDOT RD11-SE-1 recommends a spiral for design speed 50 mph or greater and e of 3% or greater."
         )
@@ -1503,6 +1519,21 @@ def _calculate_tdot_superelevation(
         },
         "warnings": warnings,
     }
+    if spiral_options is not None:
+        result.update({
+            "transition_method": "tdot_rd18_spiral",
+            "runoff_note": "TDOT RD18-SE-1 and RD18-LR desirable table.",
+            "lanes_note": "Using TDOT RD18-SE-1 runoff length adjustment factors.",
+            "friction_note": "TDOT RD18 selects the rate from its radius table.",
+            "minimum_spiral_in_spiral_ft": total_transition,
+        })
+        result["calculation_metadata"]["criteria"].update({
+            "profile_name": "TDOT RD18 undivided spiral",
+            "revision": tdot_criteria.RD18_REVISION,
+            "source_documents": [{"title": "TDOT RD18-LR-1/2 and RD18-SE-1/2/2A",
+                                  "url": tdot_criteria.RD18_DRAWINGS,
+                                  "revision": tdot_criteria.RD18_REVISION}],
+        })
     result["calculation_metadata"]["criteria"] = criteria_for_result(result)
     if lengths_only:
         result["below_minimum_radius"] = bool(lookup.get("below_minimum_radius"))
@@ -1517,6 +1548,9 @@ def _calculate_tdot_superelevation(
             else None
         )
 
+        if spiral_options is not None:
+            return _station_tdot_rd18_spiral(result, spiral_options, pc_ft, pt_ft,
+                                            normalized_equations, alignment_station_range)
         pnc_ft = pc_ft - total_transition / 2.0
         zero_crown_ft = pnc_ft + Lt
         reverse_section_ft = zero_crown_ft + Lt
@@ -1551,6 +1585,28 @@ def _calculate_tdot_superelevation(
     return result
 
 
+def _station_tdot_rd18_spiral(result, options, sc, cs, equations, alignment_range):
+    ts = parse_station_reference(options.get("ts", ""), equations, alignment_range)
+    st = parse_station_reference(options.get("st", ""), equations, alignment_range)
+    if cs is None or not all(math.isfinite(value) for value in (ts, sc, cs, st)) or not ts < sc < cs < st:
+        raise ValueError("Spiral stations must satisfy TS < SC < CS < ST.")
+    entry, exit = sc - ts, st - cs
+    minimum = result["minimum_spiral_in_spiral_ft"]
+    if min(entry, exit) + 1e-8 < minimum:
+        raise ValueError(f"Each TDOT RD18 spiral must fit the {minimum:.2f} ft superelevation transition.")
+    fraction = result["Lt"] / minimum if minimum else 0.0
+    return {**result,
+            "inputs": {**result["inputs"], "alignment_type": "spiral", "ts": options["ts"], "st": options["st"]},
+            "alignment_anchors": {"TS": ts, "SC": sc, "CS": cs, "ST": st},
+            "spiral_lengths": {"required_ft": minimum, "entry_actual_ft": entry, "exit_actual_ft": exit, "placement": "in_spiral"},
+            "pc_ft": sc, "pt_ft": cs, "station_equations": equations, "alignment_station_range": alignment_range,
+            "pnc_ft": ts, "zero_crown_ft": ts + entry * fraction,
+            "reverse_section_ft": ts + entry * (2 * fraction), "reverse_crown_ft": ts + entry * fraction,
+            "full_super_ft": sc, "full_super_out_ft": cs,
+            "pnc_out_ft": st, "zero_crown_out_ft": st - exit * fraction,
+            "reverse_section_out_ft": st - exit * (2 * fraction), "reverse_crown_out_ft": st - exit * fraction}
+
+
 def calculate_superelevation(
     pc_input: str,
     pt_input: str,
@@ -1576,8 +1632,9 @@ def calculate_superelevation(
 ) -> dict:
     profile_id = normalize_profile_id(criteria_profile)
     from aashto_criteria import PROFILE_ID as AASHTO_PROFILE_ID
-    if profile_options and profile_options.get("alignment_type")=="spiral" and profile_id!=AASHTO_PROFILE_ID:
-        raise ValueError("Spiral transition calculations are currently supported only by the AASHTO profile.")
+    spiral = bool(profile_options and profile_options.get("alignment_type") == "spiral")
+    if spiral and profile_id not in {AASHTO_PROFILE_ID, tdot_criteria.TDOT_PROFILE_ID}:
+        raise ValueError("Spiral transition calculations are supported by AASHTO and TDOT.")
     if profile_id == AASHTO_PROFILE_ID:
         from aashto_superelevation import calculate
         values = {**(profile_options or {}), "pc": pc_input, "pt": pt_input, "speed": speed_input, "radius": radius_input,
@@ -1585,7 +1642,7 @@ def calculate_superelevation(
                   "Lr_manual": L_manual_input, "Lt_manual": Lt_manual_input,
                   "friction":friction_input, "rel_grad":rel_grad_input}
         return calculate(values, station_equations, alignment_station_range, compound_sides=compound_sides, lengths_only=lengths_only)
-    if profile_options and str(profile_options.get("override_standard_placement")).lower() in {"true","1"}:
+    if not spiral and profile_options and str(profile_options.get("override_standard_placement")).lower() in {"true","1"}:
         from aashto_superelevation import override_circular_placement
         result = calculate_superelevation(pc_input, pt_input, speed_input, radius_input, facility, area_type,
             lane_width_input, lanes_rotated_input, e_manual_input, friction_input, rel_grad_input,
@@ -1609,7 +1666,7 @@ def calculate_superelevation(
             Lt_manual_input,
             station_equations,
             alignment_station_range,
-            lengths_only=lengths_only,
+            lengths_only=lengths_only, spiral_options=profile_options if spiral else None,
         )
     speed_mph = parse_required(speed_input, "Design speed")
     radius_ft = parse_required(radius_input, "Curve radius")

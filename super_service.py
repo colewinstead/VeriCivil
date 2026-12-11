@@ -20,7 +20,7 @@ from commercial_entitlements import (
     require_profile_access,
     snapshot_from_payload,
 )
-from criteria_info import MDOT_PROFILE_ID, AASHTO_PROFILE_ID, criteria_metadata, criteria_profiles, normalize_profile_id
+from criteria_info import MDOT_PROFILE_ID, AASHTO_PROFILE_ID, TDOT_PROFILE_ID, criteria_metadata, criteria_profiles, normalize_profile_id
 import super_batch
 import super_dxf
 import super_exports
@@ -137,8 +137,8 @@ def calculate_curve(inputs: dict[str, Any], curves: list[dict] | None = None, cu
     """Calculate one curve and return structured presentation data."""
     values = {**DEFAULT_INPUTS, **(inputs or {})}
     profile_id = normalize_profile_id(str(values.get("criteria_profile", MDOT_PROFILE_ID)))
-    if values.get("alignment_type")=="spiral" and profile_id != AASHTO_PROFILE_ID:
-        raise ValueError("Spiral transition calculations are currently supported only by the AASHTO profile.")
+    if values.get("alignment_type") == "spiral" and profile_id not in {AASHTO_PROFILE_ID, TDOT_PROFILE_ID}:
+        raise ValueError("Spiral transition calculations are supported by AASHTO and TDOT.")
     if profile_id==AASHTO_PROFILE_ID and values.get("linear_unit") not in (None,"","foot","Foot","USSurveyFoot","internationalFoot"):
         raise ValueError("AASHTO calculations require foot-based stationing; metric LandXML geometry may be inspected but not used for this US-unit profile.")
     if values.get("roadway") == "divided_case_ii" and profile_id != AASHTO_PROFILE_ID:
@@ -222,9 +222,112 @@ def required_spiral_lengths(inputs: dict[str, Any]) -> dict[str, Any]:
     return calculate(values, lengths_only=True)
 
 
+def required_curve_lengths(inputs: dict[str, Any]) -> dict[str, Any]:
+    """Calculate transition space for one curve without stationing."""
+    import aashto_superelevation as aashto
+    from super_reverse import _positive, curve_demand
+
+    values = {**DEFAULT_INPUTS, **inputs}
+    profile = normalize_profile_id(values["criteria_profile"])
+    if values.get("landxml_source") or values.get("geometry_provenance", {}).get("source") == "LandXML":
+        raise ValueError("Required curve lengths is a manual-input check.")
+    spiral = values.get("alignment_type") == "spiral"
+    if spiral:
+        if profile == TDOT_PROFILE_ID:
+            result = Super.calculate_superelevation(
+                "", "", str(values.get("speed", "")), str(values.get("radius", "")), values["facility"], values["area"],
+                str(values["lane_width"]), str(values["lanes_rotated"]), str(values.get("e_manual", "")),
+                str(values.get("friction", "")), str(values.get("rel_grad", "")), str(values["normal_crown"]),
+                str(values.get("Lr_manual", "")), str(values.get("Lt_manual", "")), criteria_profile=profile,
+                profile_options=values, lengths_only=True,
+            )
+            placement = "in_spiral"
+        else:
+            result = required_spiral_lengths(values)
+            placement = values.get("runout_placement", "on_tangent")
+        if placement not in {"on_tangent", "in_spiral"}:
+            raise ValueError("Select a runout placement.")
+        rows = {}
+        for side, child in result.get("carriageways", {"roadway": result}).items():
+            side_placement = values.get("case_ii", {}).get(side, {}).get("runout_placement", placement)
+            tangent = child["Lt"] if side_placement == "on_tangent" else 0.0
+            rows[side] = tangent_row(child, tangent, tangent, child["Lr"] + (child["Lt"] - tangent))
+    else:
+        direction = values.get("curve_direction", "left")
+        if direction not in {"left", "right"}:
+            raise ValueError("Curve direction must be left or right.")
+        explicit = values.get("roadway") == "divided_case_ii" and values.get("case_ii_geometry_mode", "explicit_radii") == "explicit_radii"
+        if explicit:
+            values.setdefault("case_ii_geometry_mode", "explicit_radii")
+            values.setdefault("case_ii_placement_mode", "independent")
+        radius = 0 if explicit else _positive(values.get("radius"), "Curve radius")
+        if profile != AASHTO_PROFILE_ID:
+            for key, label in (("speed", "Design speed"), ("lane_width", "Lane width"),
+                               ("lanes_rotated", "Lanes rotated"), ("normal_crown", "Normal crown")):
+                values[key] = _positive(values.get(key), label)
+            if any(values.get(key) not in (None, "") for key in ("e_manual", "friction", "rel_grad", "Lr_manual", "Lt_manual")):
+                raise ValueError("Required circular lengths use the profile's automatic rate and transition lengths.")
+        result, demands = curve_demand(values, radius, direction)
+        rows = {}
+        for side, child in result.get("carriageways", {"roadway": result}).items():
+            tangent = demands[side]
+            if profile != AASHTO_PROFILE_ID and values.get("runoff_tangent_percent") not in (None, ""):
+                percent = aashto._number(values, "runoff_tangent_percent")
+                basis = values.get("circular_placement_basis", "runoff")
+                layout = aashto.circular_layout(child["Lr"], child["Lt"], percent, basis)
+                tangent = max(0.0, -layout["start"])
+                child["calculation_metadata"]["calculation_sources"] = [
+                    entry for entry in child["calculation_metadata"]["criteria"]["calculation_sources"]
+                    if entry["component"] != "Transition placement"
+                ] + [{"component": "Transition placement", "reference": f"{percent:g}% of {basis} on tangent",
+                      "mode": "project_input"}]
+            rows[side] = tangent_row(child, tangent, tangent)
+    return {**result, "result_type": "curve_length_check", "tangent_lengths": tangent_summary(rows, spiral),
+            "scope_note": "Lengths cover the superelevation transition only. No stations or horizontal geometry are calculated."}
+
+
+def tangent_row(result, approach, departure, spiral_length=None):
+    return {
+        "section": "Single slope" if (result.get("section_definition") or {}).get("initial_section") == "single_slope" else "Normal crown",
+        "approach_ft": approach,
+        "departure_ft": departure,
+        "spiral_ft": spiral_length,
+    }
+
+
+def tangent_summary(rows, spiral):
+    return {
+        "rows": rows,
+        "entry_reference": "TS" if spiral else "PC",
+        "exit_reference": "ST" if spiral else "PT",
+        "governing": {
+            key: max((side for side in rows if rows[side][key] is not None),
+                     key=lambda side: rows[side][key], default=None)
+            for key in ("approach_ft", "departure_ft")
+        },
+    }
+
+
+def stationed_tangent_lengths(result):
+    rows = {}
+    spiral = False
+    for side, child in result.get("carriageways", {"roadway": result}).items():
+        anchors = child.get("alignment_anchors") or {}
+        spiral = "TS" in anchors and "ST" in anchors
+        entry, exit = anchors.get("TS", child.get("pc_ft")), anchors.get("ST", child.get("pt_ft"))
+        start, end = child.get("pnc_ft"), child.get("pnc_out_ft")
+        rows[side] = tangent_row(
+            child,
+            max(0.0, entry - start) if entry is not None and start is not None else None,
+            max(0.0, end - exit) if exit is not None and end is not None else None,
+        )
+    return tangent_summary(rows, spiral)
+
+
 def present_results(results: dict, direction: str = "left", station_format: bool = True) -> dict[str, Any]:
     results = {**results, "warnings": super_qa.calculation_warnings(results),
-               "section_transition": Super.section_transition_presentation(results.get("section_transition"))}
+               "section_transition": Super.section_transition_presentation(results.get("section_transition")),
+               "tangent_lengths": stationed_tangent_lengths(results)}
     left_rows, right_rows = super_exports.build_lane_rows(results, direction, station_format)
     section_lanes=[]
     for lane in results.get("section_lanes",[]):
@@ -511,17 +614,17 @@ def dispatch(operation: str, payload_json: str = "{}") -> Any:
     required_capability = _OPERATION_CAPABILITIES.get(operation)
     if required_capability is not None:
         require_capability(entitlement, required_capability)
-    if operation in {"required_spiral_lengths", "required_reverse_tangent", "suggest_reverse_radii"}:
+    if operation in {"required_curve_lengths", "required_spiral_lengths", "required_reverse_tangent", "suggest_reverse_radii"}:
         require_profile_access(entitlement, normalize_profile_id(payload.get("inputs", {}).get("criteria_profile")))
     if operation in {"gore_cross_slope", "gore_geometry", "gore_edge_alignments"}:
         require_profile_access(entitlement, AASHTO_PROFILE_ID)
         if operation == "gore_cross_slope" and payload.get("mode") == "geometry" and any(payload.get(side, {}).get("landxml") for side in ("mainline", "ramp")):
             require_capability(entitlement, Capability.LANDXML_WORKFLOWS)
     if operation.startswith("export_") and any(
-        c.get("results", {}).get("result_type") in {"reverse_tangent_check", "reverse_curve_length_check", "reverse_radius_search"}
+        c.get("results", {}).get("result_type") in {"curve_length_check", "spiral_length_check", "reverse_tangent_check", "reverse_curve_length_check", "reverse_radius_search"}
         for c in payload.get("curves", [])
     ):
-        raise ValueError("A reverse-tangent check has no established stations and cannot be exported as a calculated curve.")
+        raise ValueError("A station-free length check has no established stations and cannot be exported as a calculated curve.")
     if operation.startswith("export_") and operation!="export_pdf" and any(c.get("results",{}).get("transition_method")=="aashto_fixed_pivot" for c in payload.get("curves",[])):
         if any(f.get("severity")=="block" for f in (payload.get("corridor_qa") or {}).get("findings",[])):
             raise ValueError("AASHTO export blocked by Corridor QA; resolve the blocking findings.")
@@ -534,6 +637,7 @@ def dispatch(operation: str, payload_json: str = "{}") -> Any:
             payload.get("inputs", payload), payload.get("entitlement"), payload.get("curves"), payload.get("curve_index", -1)
         ),
         "required_spiral_lengths": lambda: required_spiral_lengths(payload.get("inputs", {})),
+        "required_curve_lengths": lambda: required_curve_lengths(payload.get("inputs", {})),
         "required_reverse_tangent": lambda: __import__("super_reverse").required_reverse_tangent(
             payload.get("inputs", {}), payload.get("radius_1"), payload.get("radius_2")),
         "suggest_reverse_radii": lambda: __import__("super_reverse_radii").suggest_reverse_radii(

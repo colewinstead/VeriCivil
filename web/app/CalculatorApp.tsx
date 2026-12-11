@@ -156,6 +156,22 @@ function calculationInputKey(inputs: Dict) {
   });
 }
 
+function TangentLengths({ result }: { result: Dict }) {
+  const lengths = result.tangent_lengths;
+  if (!lengths) return null;
+  const rows = Object.entries(lengths.rows as Record<string, Dict>);
+  const divided = rows.length > 1;
+  const spiral = rows.some(([, row]) => row.spiral_ft != null);
+  const feet = (value: number | null) => value == null ? "—" : Number(value).toFixed(2);
+  return <div className="lane-tables"><div style={{ gridColumn: "1 / -1" }}>
+    <h4>Tangent length needed for superelevation</h4>
+    <table><thead><tr>{divided && <th>Carriageway</th>}<th>Tangent section</th><th>Before {lengths.entry_reference} (ft)</th><th>After {lengths.exit_reference} (ft)</th>{spiral && <th>Spiral per end (ft)</th>}</tr></thead>
+      <tbody>{rows.map(([side, row]) => <tr key={side}>{divided && <th scope="row">{side === "left" ? "Left" : "Right"}</th>}<td>{row.section}</td>
+        {["approach_ft", "departure_ft"].map(key => <td key={key}>{feet(row[key])}{divided && lengths.governing[key] === side && <small> · Governing</small>}</td>)}
+        {spiral && <td>{feet(row.spiral_ft)}</td>}</tr>)}</tbody></table>
+  </div></div>;
+}
+
 export default function CalculatorApp({ desktop, desktopBranding, intro }: { desktop?: DesktopHost; desktopBranding?: DesktopBranding; intro?: ReactNode } = {}) {
   const [inspectorTab, setInspectorTab] = useState("curve");
   // Generated release changes must restart retained workers during local hot reload.
@@ -185,7 +201,9 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
   const [landxml, setLandxml] = useState<Dict | null>(null);
   const [spiralLengthCheck, setSpiralLengthCheck] = useState<Dict | null>(null);
   const isCaseII = inputs.roadway === "divided_case_ii" && String(inputs.criteria_profile).startsWith("aashto");
-  const lengthCheckMode = !!inputs.manual_spiral_length_check && String(inputs.criteria_profile).startsWith("aashto") && !landxml;
+  const lengthCheckMode = !!inputs.manual_spiral_length_check && !landxml;
+  const supportsSpirals = /^(aashto|tdot)/.test(String(inputs.criteria_profile));
+  const spiralMode = supportsSpirals && inputs.alignment_type === "spiral";
   const reverseTangentMode = !!inputs.manual_reverse_tangent_check && !landxml;
   const reverseRadiusMode = reverseTangentMode ? inputs.reverse_radius_mode || "check" : "check";
   const findingRadii = reverseRadiusMode !== "check";
@@ -394,7 +412,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
     const tdot = profileId.startsWith("tdot");
     updateInputs({
       criteria_profile: profileId,
-      manual_spiral_length_check: false,
+      ...(!tdot && !profileId.startsWith("aashto") ? { alignment_type: "circular" } : {}),
       ...(!profileId.startsWith("aashto") && inputs.roadway === "divided_case_ii" ? {roadway:"two_way"} : {}),
       facility: tdot ? "undivided" : "centerline",
       area: tdot && inputs.area === "local" ? "rural" : inputs.area,
@@ -434,7 +452,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
   const callCalculation = () => {
     if (findingRadii) return call("suggest_reverse_radii", reverseRadiusRequest(inputs));
     if (reverseTangentMode) return call("required_reverse_tangent", reverseTangentRequest(inputs));
-    return call(lengthCheckMode ? "required_spiral_lengths" : "calculate", { inputs, curves, curve_index: selectedCurve });
+    return call(lengthCheckMode ? "required_curve_lengths" : "calculate", { inputs, curves, curve_index: selectedCurve });
   };
 
   const calculate = async () => {
@@ -477,6 +495,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
     if (loadedCurve?.key === calculationKey && loadedCurve.request === calculationRequest) return;
     loadedCurveCalculation.current = null;
     const aashto = String(inputs.criteria_profile).startsWith("aashto");
+    const spiral = inputs.alignment_type === "spiral" && /^(aashto|tdot)/.test(String(inputs.criteria_profile));
     const readyToCalculate = reverseTangentMode
       ? reverseAdviceReady(inputs)
       : (isCaseII
@@ -484,8 +503,8 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
         && ["left", "right"].every(side => (inputs.case_ii_geometry_mode === "shared_corridor" ? ["speed", "pivot_offset"] : lengthCheckMode ? ["speed", "radius"] : ["speed", "radius", "pivot_offset"]).every(key => String(inputs.case_ii?.[side]?.[key] ?? "").trim()))
       : String(inputs.speed ?? "").trim() && String(inputs.radius ?? "").trim())
       && (lengthCheckMode || (String(inputs.pc ?? "").trim()
-        && (!aashto || (String(inputs.pt ?? "").trim()
-          && (inputs.alignment_type !== "spiral" || (String(inputs.ts ?? "").trim() && String(inputs.st ?? "").trim()))))));
+        && (!(aashto || spiral) || (String(inputs.pt ?? "").trim()
+          && (!spiral || (String(inputs.ts ?? "").trim() && String(inputs.st ?? "").trim()))))));
     const sequence = ++calculationSequence.current;
     if (!readyToCalculate || calculateSelectedCurves) {
       if (calculateSelectedCurves) setError("");
@@ -1320,11 +1339,12 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
             {(!landxml || isAashto) && <label className="field"><span>Manual calculation</span><select value={reverseTangentMode ? "reverse" : lengthCheckMode && !landxml ? "lengths" : "transitions"} onChange={e => {
               if (e.target.value === "gore") { if (requestCapability(CAPABILITIES.allDotProfiles)) setGoreOpen(true); return; }
               updateInputs({manual_reverse_tangent_check:e.target.value === "reverse", manual_spiral_length_check:e.target.value === "lengths", ...(e.target.value === "reverse" ? {alignment_type:"circular", case_ii_geometry_mode:"shared_corridor"} : {})});
-            }}><option value="transitions">Transition stations</option>{!landxml && isAashto && <option value="lengths">Required spiral lengths</option>}{!landxml && <option value="reverse">Required reverse-curve tangent</option>}{isAashto && <option value="gore">Gore Cross-Slope Check</option>}</select><small>{reverseTangentMode ? "Two opposite circular curves. Automatic rates and lengths; no stations or LandXML required." : lengthCheckMode ? "Check minimum lengths without TS/ST. PC/PT are optional curve references." : "Enter established curve and spiral stations."}</small></label>}
-            {isAashto && !adviceMode && <label className="field"><span>Existing alignment type</span><select value={inputs.alignment_type} onChange={e=>update("alignment_type",e.target.value)}><option value="circular">Circular curve</option><option value="spiral">Spiral–circular–spiral</option></select></label>}
-            {isAashto && !adviceMode && inputs.alignment_type === "spiral" && input("ts","TS station",true)}
-            {!reverseTangentMode && <>{input("pc", !adviceMode && inputs.alignment_type === "spiral" ? "SC station" : "PC station", !lengthCheckMode)}{input("pt", !adviceMode && inputs.alignment_type === "spiral" ? "CS station" : "PT station",isAashto && !lengthCheckMode)}</>}
-            {isAashto && !adviceMode && inputs.alignment_type === "spiral" && input("st","ST station",true)}
+            }}><option value="transitions">Transition stations</option>{!landxml && <option value="lengths">Required curve lengths</option>}{!landxml && <option value="reverse">Required reverse-curve tangent</option>}{isAashto && <option value="gore">Gore Cross-Slope Check</option>}</select><small>{reverseTangentMode ? "Two opposite circular curves. Automatic rates and lengths; no stations or LandXML required." : lengthCheckMode ? "Estimate tangent and spiral lengths without stations." : "Enter established curve and spiral stations."}</small></label>}
+            {supportsSpirals && !adviceMode && <label className="field"><span>Existing alignment type</span><select value={inputs.alignment_type} onChange={e=>update("alignment_type",e.target.value)}><option value="circular">Circular curve</option><option value="spiral">Spiral–circular–spiral</option></select></label>}
+            {supportsSpirals && lengthCheckMode && <label className="check"><input type="checkbox" checked={spiralMode} onChange={event => update("alignment_type", event.target.checked ? "spiral" : "circular")} />Use spirals</label>}
+            {!adviceMode && spiralMode && input("ts","TS station",true)}
+            {!adviceMode && <>{input("pc", spiralMode ? "SC station" : "PC station", true)}{input("pt", spiralMode ? "CS station" : "PT station", isAashto || spiralMode)}</>}
+            {!adviceMode && spiralMode && input("st","ST station",true)}
             {(!isCaseII || reverseTangentMode) && <>
             <label className="field"><span>Design speed <b>*</b></span><select value={inputs.speed} onChange={(e) => update("speed", e.target.value)}><option value="">Select mph</option>{speedOptions.map((speed: string) => <option key={speed}>{speed}</option>)}</select></label>
             {reverseTangentMode && <label className="field"><span>Radius task</span>
@@ -1370,12 +1390,12 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
                 <label className="field"><span>Initial slope (%) <b>*</b></span><input type="number" min="1.5" max="2" step="0.1" value={["","-"].includes(String(inputs.initial_slope)) ? "" : Math.abs(Number(inputs.initial_slope))*100} onChange={e=>update("initial_slope",`${String(inputs.initial_slope).startsWith("-") ? "-" : ""}${e.target.value === "" ? "" : Math.abs(Number(e.target.value))/100}`)} /><small>Enter the magnitude: 2 means 2%.</small></label>
                 <label className="field"><span>Initial drainage direction</span><select value={String(inputs.initial_slope).startsWith("-") ? "left" : "right"} onChange={e=>update("initial_slope",`${e.target.value === "left" ? "-" : ""}${["","-"].includes(String(inputs.initial_slope)) ? "" : Math.abs(Number(inputs.initial_slope))}`)}><option value="left">Drains left</option><option value="right">Drains right</option></select><small>Looking ahead along increasing alignment station, regardless of the rotation edge.</small></label>
               </> : <>{input("crown_from_left","Crown distance from left edge (ft)")}{input("left_normal_slope","Left normal slope (decimal)")}{input("right_normal_slope","Right normal slope (decimal)")}</>}
-              {!adviceMode && inputs.alignment_type === "spiral" && <><label className="field"><span>Runout Placement</span><select value={inputs.runout_placement} onChange={e=>update("runout_placement",e.target.value)}><option value="in_spiral">In Spiral</option><option value="on_tangent">In Tangent</option></select></label><label className="check full"><input type="checkbox" checked={inputs.acknowledge_spiral_override} onChange={e=>update("acknowledge_spiral_override",e.target.checked)}/>Acknowledge project-specific minimum-length placement and zero-crown drainage review.</label></>}
+              {!reverseTangentMode && !isCaseII && spiralMode && <><label className="field"><span>Runout Placement</span><select value={inputs.runout_placement} onChange={e=>update("runout_placement",e.target.value)}><option value="in_spiral">In Spiral</option><option value="on_tangent">In Tangent</option></select></label>{!lengthCheckMode && <label className="check full"><input type="checkbox" checked={inputs.acknowledge_spiral_override} onChange={e=>update("acknowledge_spiral_override",e.target.checked)}/>Acknowledge project-specific minimum-length placement and zero-crown drainage review.</label>}</>}
               </>}
               {isCaseII && <CaseIIInputs value={inputs.case_ii} settings={inputs} result={result} onChange={changes => updateInputs({case_ii: changes})} onSettingsChange={updateInputs} speeds={speedOptions} spiral={inputs.alignment_type === "spiral"} lengthsOnly={lengthCheckMode} reverseTangent={reverseTangentMode} />}
             </>}
-            {!reverseTangentMode && !activeProfileId.startsWith("aashto") && <label className="check full"><input type="checkbox" checked={inputs.override_standard_placement} onChange={e=>update("override_standard_placement",e.target.checked)}/>Override standard circular transition placement</label>}
-            {!isCaseII && (!lengthCheckMode && activeProfileId.startsWith("aashto") && inputs.alignment_type !== "spiral" || !reverseTangentMode && !activeProfileId.startsWith("aashto") && inputs.override_standard_placement) && <>
+            {!adviceMode && !spiralMode && !isAashto && <label className="check full"><input type="checkbox" checked={inputs.override_standard_placement} onChange={e=>update("override_standard_placement",e.target.checked)}/>Override standard circular transition placement</label>}
+            {!isCaseII && (!spiralMode && (lengthCheckMode || isAashto || !adviceMode && inputs.override_standard_placement)) && <>
               <label className="field"><span>Circular placement basis</span><select value={inputs.circular_placement_basis} onChange={e=>update("circular_placement_basis",e.target.value)}><option value="runoff">Runoff only (Lr)</option><option value="runoff_runout">Runoff + runout (Lr + Lt)</option></select><small>{inputs.circular_placement_basis === "runoff_runout" ? "Split the entire transition around PC/PT." : "Split runoff around PC/PT; runout sits beyond its tangent end."} With zero runout, both choices give the same placement.</small></label>
               <label className="field"><span>{inputs.circular_placement_basis === "runoff_runout" ? "Total transition" : "Runoff"} on tangent (%) <b>*</b></span><input type="number" min="0" max="100" value={inputs.runoff_tangent_percent} onChange={e=>update("runoff_tangent_percent",e.target.value)}/><small>{inputs.runoff_tangent_percent !== "" ? `${100-Number(inputs.runoff_tangent_percent)}% on curve` : "Explicit project input required"}. Bank and available-length checks still apply.</small></label>
             </>}
@@ -1390,23 +1410,25 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
         </section>
 
         <section className="panel results-panel">
-          <div className="panel-heading"><div><p className="step">03</p><h2>{reverseTangentMode ? "Required reverse-curve tangent" : lengthCheckMode ? "Required spiral lengths" : "Results"}</h2></div>{(result || lengthCheckResult || reverseTangentResult) && <span className="criteria-tag">{criteria.governing_authority || "Criteria"} sources recorded</span>}</div>
+          <div className="panel-heading"><div><p className="step">03</p><h2>{reverseTangentMode ? "Required reverse-curve tangent" : lengthCheckMode ? "Required curve lengths" : "Results"}</h2></div>{(result || lengthCheckResult || reverseTangentResult) && <span className="criteria-tag">{criteria.governing_authority || "Criteria"} sources recorded</span>}</div>
           {findingRadii ? <ReverseRadiusResults key={calculationKey}
             result={reverseTangentResult?.result_type === "reverse_radius_search" ? reverseTangentResult as RadiusResult : null}
             onSelect={radii => call("suggest_reverse_radii", reverseRadiusRequest(inputs, radii))} />
             : reverseTangentMode ? <ReverseTangentResults result={reverseTangentResult} /> : lengthCheckMode ? lengthCheckResult ? <>
             {lengthCheckResult.carriageways ? <CaseIIResults result={lengthCheckResult} /> : <>
             <div className="metric-grid" aria-live="polite"><article><span>{lengthCheckResult.section_transition ? "Curve cross slope" : "Rate e"}</span><strong>{lengthCheckResult.section_transition?.target_slope_label || Number(lengthCheckResult.e).toFixed(4)}</strong><small>{lengthCheckResult.e_source}</small></article><article><span>Runoff Lr</span><strong>{Number(lengthCheckResult.Lr).toFixed(2)}′</strong><small>Required transition length</small></article><article><span>Runout Lt</span><strong>{Number(lengthCheckResult.Lt).toFixed(2)}′</strong><small>Tangent runout</small></article></div>
-            <div className="lane-tables"><div style={{gridColumn:"1 / -1"}}><h4>Minimum spiral length for each runout placement</h4><table><thead><tr><th>Runout placement</th><th>Minimum spiral (ft)</th><th>Includes</th></tr></thead><tbody><tr><td>On tangent</td><td>{Number(lengthCheckResult.minimum_spiral_on_tangent_ft).toFixed(3)}</td><td>Runoff only</td></tr><tr><td>In spiral</td><td>{Number(lengthCheckResult.minimum_spiral_in_spiral_ft).toFixed(3)}</td><td>Runoff + runout</td></tr></tbody></table></div></div>
+
             </>}
+            <TangentLengths result={lengthCheckResult} />
             {lengthCheckResult.section_transition ? <p className="helper">{lengthCheckResult.section_transition.note}</p> : lengthCheckResult.crown_state === "normal" && <p className="helper">Normal crown is maintained; no superelevation runoff or runout is required.</p>}
             <p className="helper">{lengthCheckResult.scope_note}</p>
             <div className="criteria-reference"><p>Calculation sources</p><ul>{criteriaSources.map((source:Dict,index:number)=><li key={index}><span>{source.component}</span><b>{source.reference}</b><em>{String(source.mode).replaceAll("_"," ")}</em></li>)}</ul>{lengthCheckResult.e_note && <p className="helper">{lengthCheckResult.e_note}</p>}</div>
             {lengthCheckResult.warnings.length > 0 && <div className="result-warning"><strong>Engineering review</strong><ul>{lengthCheckResult.warnings.map((warning:string,index:number)=><li key={index}>{warning}</li>)}</ul></div>}
-          </> : <div className="results-empty"><h3>Ready to check spiral lengths</h3><p>Select speed and enter radius. The check uses your selected maximum superelevation and roadway section; TS/ST are not required.</p></div> : !result ? <><div className="results-empty"><div className="road-crown"><i></i><i></i></div><h3>{blockedFindings.length ? "Calculation blocked" : "Ready for curve inputs"}</h3><p>{blockedFindings.length ? "Review the findings below. Diagnostics can be saved in the project and PDF." : "Enter PC, speed, and radius to calculate transition stations and signed lane slopes."}</p></div>{(desktop || landxml || reviewQa) && <SuperelevationAnalysis corridor={corridorDiagram} plan={planView} activeCurveIndex={selectedCurve} qa={reviewQa} inspector={diagramInspector} inspectionPending={inspectionPending} inspectionError={inspectionError} highlights={qaHighlights} onChartStation={inspectDiagramStation} onFinding={openQaFinding} />}</> : <>
+          </> : <div className="results-empty"><h3>Ready to check curve lengths</h3><p>Select a design speed and enter the curve radius.</p></div> : !result ? <><div className="results-empty"><div className="road-crown"><i></i><i></i></div><h3>{blockedFindings.length ? "Calculation blocked" : "Ready for curve inputs"}</h3><p>{blockedFindings.length ? "Review the findings below. Diagnostics can be saved in the project and PDF." : "Enter PC, speed, and radius to calculate transition stations and signed lane slopes."}</p></div>{(desktop || landxml || reviewQa) && <SuperelevationAnalysis corridor={corridorDiagram} plan={planView} activeCurveIndex={selectedCurve} qa={reviewQa} inspector={diagramInspector} inspectionPending={inspectionPending} inspectionError={inspectionError} highlights={qaHighlights} onChartStation={inspectDiagramStation} onFinding={openQaFinding} />}</> : <>
             {result.carriageways ? <CaseIIResults result={result} stations={calculation?.case_ii_stations} /> : <>
             <div className="metric-grid"><article><span>{result.section_transition ? "Curve cross slope" : "Rate e"}</span><strong>{result.section_transition?.target_slope_label || Number(result.e || 0).toFixed(4)}</strong><small>{result.e_source || "automatic"}</small></article><article><span>Runoff Lr</span><strong>{Number(result.Lr || 0).toFixed(2)}′</strong><small>{inputs.Lr_manual ? "override" : "automatic"}</small></article><article><span>Runout Lt</span><strong>{Number(result.Lt || 0).toFixed(2)}′</strong><small>{inputs.Lt_manual ? "override" : "automatic"}</small></article></div>
             </>}
+            <TangentLengths result={result} />
             {result.section_transition && <p className="helper">{result.section_transition.note}</p>}
             <div className="criteria-reference">
               <p>Applicable drawing</p><strong>{applicableLabel}</strong>

@@ -202,6 +202,22 @@ def build_lane_rows(results: dict, direction: str, station_format: bool = True) 
                 )
             return finish(rows)
 
+        if results.get("transition_method") == "tdot_rd18_spiral":
+            changes = [("NC", "pnc_ft", -nc_pct, "TS", "Normal crown")]
+            if side == outside:
+                changes.append(("0%", "zero_crown_ft", 0.0, "Start of runoff", "Reverse crown"))
+            changes.extend([
+                ("RC", "reverse_section_ft", final_sign * nc_pct, "Reverse-crown section", "Reverse crown section"),
+                ("FULL SUPER", "full_super_ft", final_sign * e_pct, "SC", "Full super"),
+                ("FULL SUPER", "full_super_out_ft", final_sign * e_pct, "CS", "End full super"),
+                ("RC", "reverse_section_out_ft", final_sign * nc_pct, "Reverse-crown section", "Reverse crown section"),
+            ])
+            if side == outside:
+                changes.append(("0%", "zero_crown_out_ft", 0.0, "End of runoff", "End runoff"))
+            changes.append(("NC", "pnc_out_ft", -nc_pct, "ST", "Back to normal crown"))
+            return finish([_make_row(label, results[key], slope, note, event, station_format)
+                           for label, key, slope, note, event in changes])
+
         if results.get("transition_method") == "tdot_simple_curve_half_total":
             start = float(results.get("pnc_ft", pc) or pc)
             zero = float(results.get("zero_crown_ft", reverse_crown) or reverse_crown)

@@ -921,7 +921,7 @@ class AASHTOTests(unittest.TestCase):
         self.assertIn("INSUFFICIENT_SPIRAL", text)
         self.assertIn("Entry deficiency 44 ft", text)
         xml, *_ = synthetic_alignment()
-        with self.assertRaisesRegex(ValueError, "only by the AASHTO"):
+        with self.assertRaisesRegex(ValueError, "supported by AASHTO and TDOT"):
             super_service.build_all_landxml_curves(
                 xml, "synthetic.xml", inputs(criteria_profile="mdot")
             )
