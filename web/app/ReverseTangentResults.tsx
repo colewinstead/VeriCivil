@@ -1,5 +1,6 @@
 "use client";
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import LaneAdjustment from "./LaneAdjustment";
 type Dict = Record<string, any>;
 
 export default function ReverseTangentResults({ result }: { result: Dict | null }) {
@@ -26,7 +27,7 @@ export function CurveTransitionBreakdown({ result }: { result: Dict }) {
   return <div className="lane-tables"><div style={{gridColumn:"1 / -1",overflowX:"auto"}}><h4>Curve transition breakdown</h4><table><thead><tr><th>Curve / roadway</th><th>Design radius (ft)</th><th>Curve cross slope</th><th>Runoff Lr (ft)</th><th>Runout Lt (ft)</th><th>Tangent demand (ft)</th></tr></thead><tbody>
       {result.curves.flatMap((curve: Dict, index: number) => Object.entries(curve.carriageways || {roadway: curve}).map(([side, raw]) => {
         const child = raw as Dict;
-        return <tr key={`${index}-${side}`}><th scope="row">{index + 1} · {curve.curve_direction}{side !== "roadway" ? ` · ${side}` : ""}</th><td>{Number(child.radius_provenance?.design_radius_ft ?? curve.radius_ft).toFixed(2)}</td><td>{child.section_transition?.target_slope_label || `${(Number(child.e) * 100).toFixed(2)}%`}</td><td>{Number(child.Lr).toFixed(2)}</td><td>{Number(child.Lt).toFixed(2)}</td><td>{Number(child.tangent_demand_ft).toFixed(2)}</td></tr>;
+        return <tr key={`${index}-${side}`}><th scope="row">{index + 1} · {curve.curve_direction}{side !== "roadway" ? ` · ${side}` : ""}</th><td>{Number(child.radius_provenance?.design_radius_ft ?? curve.radius_ft).toFixed(2)}</td><td>{child.section_transition?.target_slope_label || `${(Number(child.e) * 100).toFixed(2)}%`}</td><td>{Number(child.Lr).toFixed(2)}{child.lane_adjustment && <div><LaneAdjustment adjustment={child.lane_adjustment} /></div>}</td><td>{Number(child.Lt).toFixed(2)}</td><td>{Number(child.tangent_demand_ft).toFixed(2)}</td></tr>;
       }))}
     </tbody></table></div></div>;
 }

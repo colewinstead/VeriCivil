@@ -461,12 +461,19 @@ original.start().then(async (window) => {
   assert.match(await radiusResult('After PT (ft)'), /Normal crown\s+149\.80\s+149\.80/);
   await setReverseField('Curve radius (ft)', '3000');
   assert.match(await radiusResult('172.90'), /Normal crown\s+172\.90\s+172\.90/);
-  console.log('PASS: MDOT circular length results stay visible while making inputs.');
+  await setReverseField('Design speed', '50');
+  await setReverseField('Curve radius (ft)', '1500');
+  await setReverseField('Total roadway lanes (both directions)', '4');
+  assert.match(await radiusResult('252.00'), /2 lanes rotated.*Runoff column B/s);
+  await setReverseField('Facility / rotation', 'outside edge');
+  await setReverseField('Lane widths from rotation axis to pavement edge', '2');
+  console.log('PASS: MDOT circular lengths use the published value and label the lane count for each rotation axis.');
   await setReverseField('Governing standard', await profileOption('tdot'));
   await setReverseField('Manual calculation', 'lengths');
   assert.equal(await lockValue('Total transition on tangent (%)'), '50');
   await setReverseField('Design speed', '60');
   await setReverseField('Curve radius (ft)', '5420');
+  await setReverseField('Total roadway lanes (both directions)', '2');
   await window.webContents.executeJavaScript(
     "Array.from(document.querySelectorAll('.inputs-panel label')).find(label => label.textContent.trim() === 'Use spirals').querySelector('input').click()");
   assert.match(await radiusResult('Spiral per end (ft)'), /Normal crown\s+0\.00\s+0\.00\s+120\.00/);
