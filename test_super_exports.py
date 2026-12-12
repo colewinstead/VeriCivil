@@ -180,6 +180,10 @@ class SuperExportTests(unittest.TestCase):
             "notes": "Overlay note",
         }
 
+    def test_flat_slope_labels_do_not_show_negative_zero(self):
+        self.assertEqual(super_exports.format_slope_label(-1e-10), "0.00%")
+        self.assertEqual(super_exports.format_slope_label(-0.02), "-0.02%")
+
     def test_slope_labels_keep_explicit_plus_sign(self):
         self.assertEqual(super_exports.format_slope_label(6.0), "+6.00%")
         self.assertEqual(super_exports.format_slope_label(-6.0), "-6.00%")

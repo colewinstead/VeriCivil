@@ -11,6 +11,7 @@ from xml.sax.saxutils import escape
 import Super
 from app_info import APP_VERSION
 from criteria_info import applicable_drawings_label, calculation_sources_label, criteria_for_result, criteria_metadata
+from super_exports import LANE_SLOPE_SIGN_NOTE, format_slope_label, format_slope_value
 from super_lane import build_lane_rows
 
 
@@ -244,8 +245,11 @@ def export_pdf(path: str, curves: Iterable[dict], corridor_qa: dict | None = Non
             return value + "..."
 
     curve_list = [
-        {**curve, "results": {**curve["results"], "section_transition":
-            Super.section_transition_presentation(curve["results"].get("section_transition"))}}
+        {**curve,
+         "meta": {**(curve.get("meta") or {}), "curve_direction":
+                  curve["results"].get("curve_direction") or (curve.get("meta") or {}).get("curve_direction", "left")},
+         "results": {**curve["results"], "section_transition":
+                     Super.section_transition_presentation(curve["results"].get("section_transition"))}}
         for curve in curves
     ]
     from aashto_superelevation import validate_export_curves
@@ -905,21 +909,26 @@ def export_pdf(path: str, curves: Iterable[dict], corridor_qa: dict | None = Non
                       Paragraph("Station references", styles["Section"]), key_value_table(station_rows),
                       Spacer(1, 0.08 * inch)])
 
+        lane_heading = Paragraph("Lane transitions", styles["Section"])
+        lane_heading.keepWithNext = True
+        lane_sign_text = LANE_SLOPE_SIGN_NOTE
         if results.get("section_lanes"):
-            lane_heading = Paragraph("Lane transitions", styles["Section"])
-            lane_heading.keepWithNext = True
-            story.append(lane_heading)
-            lane_intro = Paragraph("Slope signs follow the recorded lane side, outward from alignment. Edge heights are physical left/right, relative to the fixed pivot.",styles["SmallMuted"])
-            lane_intro.keepWithNext = True
-            story.append(lane_intro)
+            lane_sign_text += " Edge heights are relative to the fixed pivot."
+        lane_intro = Paragraph(lane_sign_text, styles["SmallMuted"])
+        lane_intro.keepWithNext = True
+        story.extend([lane_heading, lane_intro])
+        if results.get("section_lanes"):
             for lane in results["section_lanes"]:
                 rows=[{**event,"station":Super.format_result_station(results,event["station_ft"],True),
-                       "slope":f"{event['slope_pct']:.3f}","slope_label":f"{event['slope_pct']:+.3f}%"} for event in lane["events"]]
-                story.extend([lane_table(lane["lane_name"],rows),Spacer(1,.08*inch)])
+                       "slope":format_slope_value(event["slope_pct"], 3),
+                       "slope_label":format_slope_label(event["slope_pct"], 3)} for event in lane["events"]]
+                name = lane["lane_name"]
+                if not lane.get("carriageway"):
+                    name += f" ({lane['side']} side)"
+                story.extend([lane_table(name, rows), Spacer(1, .08 * inch)])
         else:
             left_rows, right_rows = build_lane_rows(results, meta.get("curve_direction", "left"), True)
-            story.extend([Paragraph("Lane transitions", styles["Section"]),
-                          lane_table("Left lane", left_rows), Spacer(1, 0.08 * inch),
+            story.extend([lane_table("Left lane", left_rows), Spacer(1, 0.08 * inch),
                           lane_table("Right lane", right_rows)])
         story.extend(reference_elements)
 

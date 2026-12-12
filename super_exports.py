@@ -23,11 +23,18 @@ class ExportWarning:
     message: str
 
 
+LANE_SLOPE_SIGN_NOTE = (
+    "Looking up-station, positive lane slope means uphill toward the lane’s listed side "
+    "(left on the left side, right on the right side). "
+    "For Case II, use the carriageway side."
+)
+
+
 def format_slope_value(value: float, precision: int = 2) -> str:
     rounded = round(float(value), precision)
     if rounded > 0:
         return f"+{rounded:.{precision}f}"
-    return f"{rounded:.{precision}f}"
+    return f"{rounded or 0.0:.{precision}f}"
 
 
 def format_slope_label(value: float, precision: int = 2) -> str:
@@ -107,6 +114,7 @@ def _inside_rotation_offset(runoff_length: float, e_pct: float, normal_crown_pct
 
 
 def build_lane_rows(results: dict, direction: str, station_format: bool = True) -> tuple[list[dict], list[dict]]:
+    direction = results.get("curve_direction") or direction
     if results.get("lane_events") is not None:
         def render(events):
             return [{**event, **_make_row(event["label"], event["station_ft"], event["slope_pct"], event["note"], event["event_type"], station_format),
@@ -420,7 +428,7 @@ def build_normalized_rows(curves: Iterable[dict], station_format: bool = True) -
     for curve_index, curve in enumerate(curves):
         results = curve.get("results") or {}
         meta = curve.get("meta", {}) or {}
-        direction = meta.get("curve_direction", "left")
+        direction = results.get("curve_direction") or meta.get("curve_direction", "left")
         left_rows, right_rows = build_lane_rows(results, direction, station_format)
 
         lane_sets = [(side,lane_name_for_side(side,curve),lane_rows) for side,lane_rows in (("left",left_rows),("right",right_rows))]

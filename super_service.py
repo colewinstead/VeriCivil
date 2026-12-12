@@ -314,7 +314,8 @@ def stationed_tangent_lengths(result):
 
 
 def present_results(results: dict, direction: str = "left", station_format: bool = True) -> dict[str, Any]:
-    results = {**results, "warnings": super_qa.calculation_warnings(results),
+    direction = results.get("curve_direction") or direction
+    results = {**results, "curve_direction": direction, "warnings": super_qa.calculation_warnings(results),
                "section_transition": Super.section_transition_presentation(results.get("section_transition")),
                "tangent_lengths": stationed_tangent_lengths(results)}
     left_rows, right_rows = super_exports.build_lane_rows(results, direction, station_format)
@@ -333,6 +334,7 @@ def present_results(results: dict, direction: str = "left", station_format: bool
         "requires_dot_placement_recompute": results.get("runoff_tangent_fraction") is not None
         and not str(results.get("inputs", {}).get("criteria_profile", "")).startswith("aashto"),
         "lanes": {"left": left_rows, "right": right_rows},
+        "lane_slope_sign_note": super_exports.LANE_SLOPE_SIGN_NOTE,
         "section_lanes": section_lanes,
     }
 
