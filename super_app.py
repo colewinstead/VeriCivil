@@ -1495,6 +1495,7 @@ LandXML points are interpreted as Northing/Easting. DXF output uses X=Easting an
         station_format = self.vars["station_format"].get()
         lines = Super.format_results(results, station_format)
         meta = self._current_meta()
+        meta["curve_direction"] = self.last_meta.get("curve_direction", meta["curve_direction"])
         lines.insert(0, f"Route: {meta.get('route_name', 'n/a')}")
         lines.insert(0, f"Project: {meta.get('project_name', 'n/a')}")
         lines.insert(0, f"Curve direction: {meta.get('curve_direction', 'left')}")
@@ -1520,8 +1521,8 @@ LandXML points are interpreted as Northing/Easting. DXF output uses X=Easting an
             table_lines=[]
             for lane in results["section_lanes"]:
                 rows=[{**e,"station":Super.format_result_station(results,e["station_ft"],station_format),"slope":super_exports.format_slope_value(e["slope_pct"])} for e in lane["events"]]
-                table_lines.extend(self._format_lane_table(lane["lane_name"],rows)+[""])
-        self._write_text(self.table, "\n".join(table_lines))
+                table_lines.extend(self._format_lane_table(f"{lane['lane_name']} ({lane['side']} side)", rows) + [""])
+        self._write_text(self.table, "\n".join([super_exports.LANE_SLOPE_SIGN_NOTE, "", *table_lines]))
         if lookup_lines is None:
             self.last_meta = meta
             self._set_desktop_diagram(results, meta.get("curve_direction", "left"))
@@ -1547,10 +1548,11 @@ LandXML points are interpreted as Northing/Easting. DXF output uses X=Easting an
         if not station_text and not super_text:
             messagebox.showinfo("Lookup", "Enter a station, a super value, or both.")
             return
+        direction = self.last_meta.get("curve_direction", self.vars["curve_direction"].get())
         if self.last_results.get("section_lanes"):
             import super_service
             try:
-                answer=super_service.lookup(self.last_results,self.vars["curve_direction"].get(),station_text,super_text)
+                answer=super_service.lookup(self.last_results,direction,station_text,super_text)
             except ValueError as exc:
                 messagebox.showerror("Lookup",str(exc));return
             lines=["--- Lookup ---"]
@@ -1561,7 +1563,7 @@ LandXML points are interpreted as Northing/Easting. DXF output uses X=Easting an
             for name,matches in answer["lanes"].items():
                 lines.extend(f"{name}: {m['start']} to {m['end']}" if m["is_range"] else f"{name}: {m['start']}" for m in matches)
             self._render_results(self.last_results,lines);return
-        points = lane_profile_points(self.last_results, self.vars["curve_direction"].get())
+        points = lane_profile_points(self.last_results, direction)
         lookup_lines = ["--- Lookup ---"]
         reference = float(self.last_results.get("reverse_crown_ft", 0.0))
         if station_text:

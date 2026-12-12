@@ -60,3 +60,10 @@ test("shared-corridor modes survive selected edits and legacy curves keep explic
   const derived = curveInputValues({results: {inputs: {...shared, case_ii_placement_mode: undefined}}, meta: {}});
   assert.equal(derived.case_ii_placement_mode, "coordinated");
 });
+
+test("restoring a DOT curve preserves its recorded lane count and rotation axis", () => {
+  const saved = { criteria_profile: "mdot-rdsd-2026-04-22", facility: "outside edge", lanes_rotated: 2 };
+  const inputs = curveInputValues({ results: { inputs: saved }, meta: {} });
+  assert.equal(inputs.lanes_rotated, "2");
+  assert.equal(inputs.facility, "outside edge");
+});

@@ -3,6 +3,7 @@
 import ControlIcon from "./ControlIcon";
 import GoreCrossSlopeCheck from "./GoreCrossSlopeCheck";
 import ReverseTangentResults from "./ReverseTangentResults";
+import LaneAdjustment from "./LaneAdjustment";
 import ReverseRadiusResults, { type RadiusResult } from "./ReverseRadiusResults";
 import { reverseAdviceReady, reverseRadiusRequest, reverseTangentRequest } from "../lib/reverse-tangent";
 import { CASE_II_DEFAULTS, CaseIIInputs, CaseIIResults } from "./CaseIICarriageways";
@@ -565,14 +566,19 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [calculationKey, calculationRequest, runtime, call, entitlement, lengthCheckMode, reverseTangentMode, adviceMode, compoundPreviewPending, selectedInputsMode]);
 
+  const recordedDirection = calculation?.results?.curve_direction;
+  const calculatedMeta = useMemo(() => ({
+    ...meta, curve_direction: recordedDirection || meta.curve_direction,
+  }), [meta, recordedDirection]);
+
   const diagramCurves = useMemo(() => {
-    if (!curves.length) return calculation?.results ? [{ results: calculation.results, meta }] : [];
+    if (!curves.length) return calculation?.results ? [{ results: calculation.results, meta: calculatedMeta }] : [];
     // A saved corridor curve may include reverse-curve coordination metadata.
     // Keep that authoritative curve set on the corridor diagram until the user
     // explicitly updates it; the debounced single-curve calculation is an
     // uncoordinated preview and must not replace the saved profile after render.
     return curves;
-  }, [curves, calculation?.results, meta]);
+  }, [curves, calculation?.results, calculatedMeta]);
 
   const stationInspection = useMemo(() => createStationInspection(async ({ station, curveIndex }) => {
     const curve = diagramCurves[curveIndex];
@@ -693,7 +699,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
     }
   };
 
-  const curveObject = () => !adviceMode && calculation ? { results: calculation.results, meta, notes: inputs.curve_notes || "" } : null;
+  const curveObject = () => !adviceMode && calculation ? { results: calculation.results, meta: calculatedMeta, notes: inputs.curve_notes || "" } : null;
 
   const selectAlignment = async (alignmentIndex: number) => {
     if (!landxml) return;
@@ -902,7 +908,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
     excluded_landxml_curve_indexes: excludedCurveIndexes,
     reverse_curve_pairs: reverseCurvePairs,
     last_results: calculation?.results || null,
-    last_meta: meta,
+    last_meta: calculatedMeta,
     landxml_source: landxml?.source || null,
   });
 
@@ -1043,7 +1049,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
   const performLookup = async () => {
     if (!calculation?.results) return setError("Run a calculation first.");
     const result = await run("Looking up", () => call("lookup", {
-      results: calculation.results, direction: inputs.curve_direction, station: lookupStation, slope: lookupSlope,
+      results: calculation.results, direction: calculatedMeta.curve_direction, station: lookupStation, slope: lookupSlope,
     }));
     if (result) setLookupResult(result);
   };
@@ -1121,14 +1127,18 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
 
   const lengthCheckResult = lengthCheckMode && spiralLengthCheck?.inputKey === calculationKey ? spiralLengthCheck : null;
   const reverseTangentResult = reverseTangentMode && spiralLengthCheck?.inputKey === calculationKey ? spiralLengthCheck : null;
-  const result = adviceMode ? null : calculation?.results;
+  const needsDotPlacementRecompute = !!calculation?.requires_dot_placement_recompute;
+  const result = adviceMode || needsDotPlacementRecompute ? null : calculation?.results;
   const lanes = calculation?.lanes || {};
   const criteria = (reverseTangentResult || lengthCheckResult || result)?.calculation_metadata?.criteria || {};
   const activeProfileId = inputs.criteria_profile || "mdot-rdsd-2026-04-22";
   const activeProfile = manifest?.criteria_profiles?.find((profile: Dict) => profile.profile_id === activeProfileId);
   const profileOptions = manifest?.options?.profiles?.[activeProfileId] || {};
+  const dotCircularPlacement = activeProfile?.circular_placement;
   const isTdot = activeProfileId.startsWith("tdot");
   const isAashto = activeProfileId.startsWith("aashto");
+  const countFromAxis = !isTdot && inputs.facility === "outside edge" && inputs.area !== "local";
+  const laneAdjustment = (lengthCheckResult || result)?.lane_adjustment;
   const speedOptions = isTdot && inputs.area === "urban"
     ? (profileOptions.urban_speed || profileOptions.speed || [])
     : (profileOptions.speed || manifest?.options?.speed || []);
@@ -1402,7 +1412,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
             </>}
             {!isAashto && <label className="field"><span>{isTdot ? "Roadway layout" : "Facility / rotation"}</span><select value={inputs.facility} disabled={!isTdot && inputs.area === "local"} onChange={(e) => update("facility", e.target.value)}>{(profileOptions.facility || manifest?.options?.facility || []).map((value: string) => <option value={value} key={value}>{value.replace(/\b\w/g, (letter) => letter.toUpperCase())}</option>)}</select></label>}
             <label className="field"><span>Area type</span><select value={inputs.area} onChange={(e) => { const area = e.target.value; updateInputs({ area, speed: isTdot && area === "urban" && Number(inputs.speed) > 60 ? "" : inputs.speed }); }}>{(profileOptions.area || manifest?.options?.area || []).map((value: string) => <option value={value} key={value}>{value.replace(/\b\w/g, (letter) => letter.toUpperCase())}</option>)}</select></label>
-            {!activeProfileId.startsWith("aashto") && <>{input("lane_width", "Lane width (ft)", false, "number")}{input("lanes_rotated", "Lanes rotated", false, "number")}</>}
+            {!activeProfileId.startsWith("aashto") && <>{input("lane_width", "Lane width (ft)", false, "number")}{input("lanes_rotated", countFromAxis ? "Lane widths from rotation axis to pavement edge" : "Total roadway lanes (both directions)", false, "number")}</>}
             {activeProfileId.startsWith("aashto") && <>
               <label className="field"><span>Maximum superelevation</span><select value={inputs.max_superelevation} onChange={e=>update("max_superelevation",e.target.value)}>{profileOptions.max_superelevation?.map((v:number)=><option value={v} key={v}>{v}%</option>)}</select></label>
               <label className="field"><span>Roadway</span><select value={inputs.roadway} onChange={e=>changeRoadway(e.target.value)}><option value="two_way">Two-way undivided</option><option value="one_way">One-way / ramp</option><option value="divided_case_ii">Divided roadway — Case II</option></select></label>
@@ -1419,8 +1429,17 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
               </>}
               {isCaseII && <CaseIIInputs value={inputs.case_ii} settings={inputs} result={result} onChange={changes => updateInputs({case_ii: changes})} onSettingsChange={updateInputs} speeds={speedOptions} spiral={inputs.alignment_type === "spiral"} lengthsOnly={lengthCheckMode} reverseTangent={reverseTangentMode} />}
             </>}
-            {!adviceMode && !spiralMode && !isAashto && <label className="check full"><input type="checkbox" checked={inputs.override_standard_placement} onChange={e=>update("override_standard_placement",e.target.checked)}/>Override standard circular transition placement</label>}
-            {!isCaseII && (!spiralMode && (lengthCheckMode || isAashto || !adviceMode && inputs.override_standard_placement)) && <>
+            {!spiralMode && dotCircularPlacement && <>
+              <label className="field"><span>Circular placement basis</span>
+                <input readOnly value={dotCircularPlacement.basis === "runoff" ? "Runoff only (Lr)" : "Runoff + runout (Lr + Lt)"} />
+                <small>Set by {dotCircularPlacement.source}</small>
+              </label>
+              <label className="field"><span>{dotCircularPlacement.basis === "runoff" ? "Runoff" : "Total transition"} on tangent (%)</span>
+                <input readOnly value={dotCircularPlacement.tangent_percent} />
+                <small>{dotCircularPlacement.basis === "runoff" ? "Approximate split. Tangent runout is beyond the runoff." : "The total transition is split evenly around PC/PT."}</small>
+              </label>
+            </>}
+            {isAashto && !isCaseII && !spiralMode && <>
               <label className="field"><span>Circular placement basis</span><select value={inputs.circular_placement_basis} onChange={e=>update("circular_placement_basis",e.target.value)}><option value="runoff">Runoff only (Lr)</option><option value="runoff_runout">Runoff + runout (Lr + Lt)</option></select><small>{inputs.circular_placement_basis === "runoff_runout" ? "Split the entire transition around PC/PT." : "Split runoff around PC/PT; runout sits beyond its tangent end."} With zero runout, both choices give the same placement.</small></label>
               <label className="field"><span>{inputs.circular_placement_basis === "runoff_runout" ? "Total transition" : "Runoff"} on tangent (%) <b>*</b></span><input type="number" min="0" max="100" value={inputs.runoff_tangent_percent} onChange={e=>update("runoff_tangent_percent",e.target.value)}/><small>{inputs.runoff_tangent_percent !== "" ? `${100-Number(inputs.runoff_tangent_percent)}% on curve` : "Explicit project input required"}. Bank and available-length checks still apply.</small></label>
             </>}
@@ -1440,6 +1459,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
           {...split.dividerProps} />}
         <section className="panel results-panel">
           <div className="panel-heading"><div><p className="step">03</p><h2>{reverseTangentMode ? "Required reverse-curve tangent" : lengthCheckMode ? "Transition Lengths" : "Results"}</h2></div>{(result || lengthCheckResult || reverseTangentResult) && <span className="criteria-tag">{criteria.governing_authority || "Criteria"} sources recorded</span>}</div>
+          {laneAdjustment && <p><LaneAdjustment adjustment={laneAdjustment} /></p>}
           {findingRadii ? <ReverseRadiusResults key={calculationKey}
             result={reverseTangentResult?.result_type === "reverse_radius_search" ? reverseTangentResult as RadiusResult : null}
             onSelect={radii => call("suggest_reverse_radii", reverseRadiusRequest(inputs, radii))} />
@@ -1453,7 +1473,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
             <p className="helper">{lengthCheckResult.scope_note}</p>
             <div className="criteria-reference"><p>Calculation sources</p><ul>{criteriaSources.map((source:Dict,index:number)=><li key={index}><span>{source.component}</span><b>{source.reference}</b><em>{String(source.mode).replaceAll("_"," ")}</em></li>)}</ul>{lengthCheckResult.e_note && <p className="helper">{lengthCheckResult.e_note}</p>}</div>
             {(lengthCheckResult.warnings || []).length > 0 && <div className="result-warning"><strong>Engineering review</strong><ul>{lengthCheckResult.warnings.map((warning:string,index:number)=><li key={index}>{warning}</li>)}</ul></div>}
-          </> : <div className="results-empty"><h3>Ready to check transition lengths</h3><p>Select a design speed and enter the curve radius.</p></div> : !result ? <><div className="results-empty"><div className="road-crown"><i></i><i></i></div><h3>{blockedFindings.length ? "Calculation blocked" : "Ready for curve inputs"}</h3><p>{blockedFindings.length ? "Review the findings below. Diagnostics can be saved in the project and PDF." : "Enter PC, speed, and radius to calculate transition stations and signed lane slopes."}</p></div>{(desktop || landxml || reviewQa) && <SuperelevationAnalysis corridor={corridorDiagram} plan={planView} activeCurveIndex={selectedCurve} qa={reviewQa} inspector={diagramInspector} inspectionPending={inspectionPending} inspectionError={inspectionError} highlights={qaHighlights} onChartStation={inspectDiagramStation} onFinding={openQaFinding} />}</> : <>
+          </> : <div className="results-empty"><h3>Ready to check transition lengths</h3><p>Select a design speed and enter the curve radius.</p></div> : !result ? <><div className="results-empty"><div className="road-crown"><i></i><i></i></div><h3>{needsDotPlacementRecompute ? "Saved DOT placement needs recompute" : blockedFindings.length ? "Calculation blocked" : "Ready for curve inputs"}</h3><p>{needsDotPlacementRecompute ? "Recompute to apply the governing DOT transition placement to this saved curve." : blockedFindings.length ? "Review the findings below. Diagnostics can be saved in the project and PDF." : "Enter PC, speed, and radius to calculate transition stations and signed lane slopes."}</p></div>{(desktop || landxml || reviewQa) && <SuperelevationAnalysis corridor={corridorDiagram} plan={planView} activeCurveIndex={selectedCurve} qa={reviewQa} inspector={diagramInspector} inspectionPending={inspectionPending} inspectionError={inspectionError} highlights={qaHighlights} onChartStation={inspectDiagramStation} onFinding={openQaFinding} />}</> : <>
             {result.carriageways ? <CaseIIResults result={result} stations={calculation?.case_ii_stations} /> : <>
             <div className="metric-grid"><article><span>{result.section_transition ? "Curve cross slope" : "Rate e"}</span><strong>{result.section_transition?.target_slope_label || Number(result.e || 0).toFixed(4)}</strong><small>{result.e_source || "automatic"}</small></article><article><span>Runoff Lr</span><strong>{Number(result.Lr || 0).toFixed(2)}′</strong><small>{inputs.Lr_manual ? "override" : "automatic"}</small></article><article><span>Runout Lt</span><strong>{Number(result.Lt || 0).toFixed(2)}′</strong><small>{inputs.Lt_manual ? "override" : "automatic"}</small></article></div>
             </>}
@@ -1468,7 +1488,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
             {(result.warnings || []).length > 0 && <div className="result-warning"><strong>Engineering review</strong><ul>{result.warnings.map((warning: string, index: number) => <li key={index}>{warning}</li>)}</ul></div>}
             <SuperelevationAnalysis corridor={corridorDiagram} plan={planView} activeCurveIndex={selectedCurve} qa={reviewQa} inspector={diagramInspector} inspectionPending={inspectionPending} inspectionError={inspectionError} highlights={qaHighlights} onChartStation={inspectDiagramStation} onFinding={openQaFinding} />
             <div className="result-tabs"><h3>Lane events</h3><label className="check"><input type="checkbox" checked={inputs.station_format} onChange={(e) => update("station_format", e.target.checked)} /> Station labels</label></div>
-            {calculation?.section_lanes?.length > 0 && <p className="helper">Slope signs follow the recorded lane side, outward from alignment. Left/right edge heights are relative to the fixed pivot.</p>}<div className="lane-tables">{(calculation?.section_lanes?.length ? calculation.section_lanes.map((lane:Dict)=>({name:lane.lane_name,rows:lane.events})) : ["left","right"].map(lane=>({name:`${lane} lane`,rows:lanes[lane] || []}))).map((lane:Dict) => <div key={lane.name}><h4>{lane.name}</h4><table><thead><tr><th>Point</th><th>Station</th><th>Slope</th>{calculation?.section_lanes?.length > 0 && <><th>Left edge (ft)</th><th>Right edge (ft)</th></>}</tr></thead><tbody>{lane.rows.map((row: Dict, index: number) => <tr key={index}><td>{row.label}</td><td>{row.station}</td><td className={String(row.slope_label).startsWith("+") ? "positive" : ""}>{row.slope_label}</td>{row.left_elevation_ft !== undefined && <><td>{Number(row.left_elevation_ft).toFixed(4)}</td><td>{Number(row.right_elevation_ft).toFixed(4)}</td></>}</tr>)}</tbody></table></div>)}</div>
+            {calculation?.lane_slope_sign_note && <p className="helper">{calculation.lane_slope_sign_note}{calculation.section_lanes?.length > 0 && " Edge heights are relative to the fixed pivot."}</p>}<div className="lane-tables">{(calculation?.section_lanes?.length ? calculation.section_lanes.map((lane:Dict)=>({name:lane.lane_name,side:lane.carriageway ? null : lane.side,rows:lane.events})) : ["left","right"].map(lane=>({name:`${lane} lane`,rows:lanes[lane] || []}))).map((lane:Dict) => <div key={lane.name}><h4>{lane.name}{lane.side && <small> ({lane.side} side)</small>}</h4><table><thead><tr><th>Point</th><th>Station</th><th>Slope</th>{calculation?.section_lanes?.length > 0 && <><th>Left edge (ft)</th><th>Right edge (ft)</th></>}</tr></thead><tbody>{lane.rows.map((row: Dict, index: number) => <tr key={index}><td>{row.label}</td><td>{row.station}</td><td className={String(row.slope_label).startsWith("+") ? "positive" : ""}>{row.slope_label}</td>{row.left_elevation_ft !== undefined && <><td>{Number(row.left_elevation_ft).toFixed(4)}</td><td>{Number(row.right_elevation_ft).toFixed(4)}</td></>}</tr>)}</tbody></table></div>)}</div>
             <div className="lookup"><h3>Engineering lookup</h3><div><input aria-label="Lookup station" placeholder="Station" value={lookupStation} onChange={(e) => setLookupStation(e.target.value)} /><input aria-label="Lookup superelevation" placeholder="Super (2%, 2, or 0.02)" value={lookupSlope} onChange={(e) => setLookupSlope(e.target.value)} /><button onClick={performLookup}>Lookup</button></div>{lookupResult && <div className="lookup-output">
               {lookupResult.station && <section className="lookup-card"><div className="lookup-heading"><span>Station</span><strong>{lookupResult.station.label}</strong></div><div className="lookup-lanes">{Object.entries(lookupResult.station.slopes).map(([lane,slope]) => <article key={lane}><span>{lane}</span><strong>{(slope as Dict).label}</strong><small>{(slope as Dict).decimal} ft/ft</small>{lookupResult.station.edge_elevations?.[lane] && <small>Relative edges: left {Number(lookupResult.station.edge_elevations[lane].left_elevation_ft).toFixed(4)} ft; right {Number(lookupResult.station.edge_elevations[lane].right_elevation_ft).toFixed(4)} ft</small>}</article>)}</div></section>}
               {lookupResult.slope && <section className="lookup-card"><div className="lookup-heading"><span>Slope target</span><strong>{lookupResult.slope.label}</strong><small>{lookupResult.slope.decimal} ft/ft</small></div><div className="lookup-match-grid">{Object.keys(lookupResult.lanes).map((lane) => <article className="lookup-matches" key={lane}><h4>{lane}</h4>{(lookupResult.lanes[lane] || []).length ? <ul>{lookupResult.lanes[lane].map((match: Dict, index: number) => <li key={index}><span>{match.label}</span><strong>{match.is_range ? `${match.start} – ${match.end}` : match.start}</strong>{match.nearest && <em>Nearest</em>}</li>)}</ul> : <p>No matching station</p>}</article>)}</div></section>}
