@@ -17,6 +17,61 @@ class CurveTangentLengthTests(unittest.TestCase):
                     for key in ("approach_ft", "departure_ft"):
                         self.assertAlmostEqual(estimate["rows"]["roadway"][key], stationed["rows"]["roadway"][key])
 
+    def test_mdot_se3a_centerline_lengths_use_width_to_the_rotation_axis(self):
+        # SE-3A, 50 mph, e=7%; column B lists 252 ft runoff and 72 ft runout.
+        for count, runoff, runout in ((2, 168, 48), (4, 252, 72), (5, 302.4, 86.4),
+                                      (6, 335.16, 95.76), (8, 420.84, 120.24)):
+            with self.subTest(total_lanes=count):
+                inputs = dict(speed="50", radius="1500", pc="1000", pt="3000", lanes_rotated=str(count))
+                for result in (super_service.calculate_curve(inputs)["results"],
+                               super_service.required_curve_lengths(inputs)):
+                    self.assertAlmostEqual(result["Lr"], runoff)
+                    self.assertAlmostEqual(result["Lt"], runout)
+                    self.assertEqual(result["n1"], count / 2)
+
+    def test_mdot_urban_drawings_scale_runoff_and_runout_from_the_correct_column(self):
+        # SE-2C, SE-2D, and SE-2E rows and their General Notes.
+        cases = (
+            (50, 1510, "centerline", 4, "B", 180, 72),
+            (50, 1510, "centerline", 5, "B", 216, 86.4),
+            (50, 1510, "centerline", 6, "B", 239.4, 95.76),
+            (50, 1510, "centerline", 8, "B", 300.6, 120.24),
+            (40, 730, "centerline", 5, "B", 141.6, 74.4),
+            (50, 1510, "outside edge", 1, "A", 120, 48),
+            (50, 1510, "outside edge", 2, "B", 180, 72),
+            (50, 1510, "outside edge", 3, "B", 239.4, 95.76),
+            (50, 1510, "outside edge", 4, "B", 300.6, 120.24),
+        )
+        for speed, radius, facility, count, column, runoff, runout in cases:
+            with self.subTest(speed=speed, facility=facility, count=count):
+                inputs = dict(speed=str(speed), radius=str(radius), pc="1000", pt="3000",
+                              area="urban", facility=facility, lanes_rotated=str(count))
+                for result in (super_service.calculate_curve(inputs)["results"],
+                               super_service.required_curve_lengths(inputs)):
+                    self.assertEqual(result["lane_adjustment"]["runoff_column"], column)
+                    self.assertAlmostEqual(result["Lr"], runoff)
+                    self.assertAlmostEqual(result["Lt"], runout)
+        with self.assertRaisesRegex(ValueError, "SE-2D does not specify"):
+            super_service.required_curve_lengths(dict(speed="50", radius="1510", area="urban",
+                                                      facility="outside edge", lanes_rotated="2.5"))
+
+    def test_mdot_untabulated_width_can_keep_normal_crown_or_use_manual_lengths(self):
+        inputs = dict(speed="50", pc="1000", pt="3000", lanes_rotated="3")
+        crown = super_service.required_curve_lengths(dict(inputs, radius="100000"))
+        self.assertTrue(crown["normal_crown_only"])
+        manual = super_service.calculate_curve(dict(inputs, radius="1500", Lr_manual="250", Lt_manual="100"))["results"]
+        self.assertEqual((manual["Lr"], manual["Lt"]), (250, 100))
+
+    def test_four_lane_tdot_and_aashto_keep_the_two_lane_adjustment(self):
+        base = dict(speed="30", radius="261", area="urban", pc="1000", pt="3000")
+        tdot = super_service.calculate_curve(dict(base, criteria_profile="tdot", lanes_rotated="4"))["results"]
+        self.assertEqual(tdot["lane_adjustment"], {"widths_rotated": 2, "runoff_factor": .75})
+        self.assertEqual(tdot["Lr"], 82)
+        aashto = super_service.calculate_curve(dict(base, criteria_profile="aashto", lane_widths="12,12,12,12",
+                                                     rotation_axis="centerline", area="rural", speed="60",
+                                                     radius="2000", e_manual=".06", runoff_tangent_percent="70"))["results"]
+        self.assertEqual((aashto["n1"], aashto["bw"], aashto["Lr"]), (2, .75, 216))
+
     def test_aashto_spiral_switch_moves_runout(self):
         inputs = dict(criteria_profile="aashto", alignment_type="spiral", speed="65", radius="4000",
                       max_superelevation="8")

@@ -224,7 +224,6 @@ def required_spiral_lengths(inputs: dict[str, Any]) -> dict[str, Any]:
 
 def required_curve_lengths(inputs: dict[str, Any]) -> dict[str, Any]:
     """Calculate transition space for one curve without stationing."""
-    import aashto_superelevation as aashto
     from super_reverse import _positive, curve_demand
 
     values = {**DEFAULT_INPUTS, **inputs}
@@ -271,16 +270,6 @@ def required_curve_lengths(inputs: dict[str, Any]) -> dict[str, Any]:
         rows = {}
         for side, child in result.get("carriageways", {"roadway": result}).items():
             tangent = demands[side]
-            if profile != AASHTO_PROFILE_ID and values.get("runoff_tangent_percent") not in (None, ""):
-                percent = aashto._number(values, "runoff_tangent_percent")
-                basis = values.get("circular_placement_basis", "runoff")
-                layout = aashto.circular_layout(child["Lr"], child["Lt"], percent, basis)
-                tangent = max(0.0, -layout["start"])
-                child["calculation_metadata"]["calculation_sources"] = [
-                    entry for entry in child["calculation_metadata"]["criteria"]["calculation_sources"]
-                    if entry["component"] != "Transition placement"
-                ] + [{"component": "Transition placement", "reference": f"{percent:g}% of {basis} on tangent",
-                      "mode": "project_input"}]
             rows[side] = tangent_row(child, tangent, tangent)
     return {**result, "result_type": "curve_length_check", "tangent_lengths": tangent_summary(rows, spiral),
             "scope_note": "Lengths cover the superelevation transition only. No stations or horizontal geometry are calculated."}
@@ -342,6 +331,8 @@ def present_results(results: dict, direction: str = "left", station_format: bool
         "results": results,
         "baseline": results,
         "formatted_results": {} if results.get("carriageways") else Super.format_results(results, station_format),
+        "requires_dot_placement_recompute": results.get("runoff_tangent_fraction") is not None
+        and not str(results.get("inputs", {}).get("criteria_profile", "")).startswith("aashto"),
         "lanes": {"left": left_rows, "right": right_rows},
         "lane_slope_sign_note": super_exports.LANE_SLOPE_SIGN_NOTE,
         "section_lanes": section_lanes,

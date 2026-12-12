@@ -3,6 +3,7 @@
 import ControlIcon from "./ControlIcon";
 import GoreCrossSlopeCheck from "./GoreCrossSlopeCheck";
 import ReverseTangentResults from "./ReverseTangentResults";
+import LaneAdjustment from "./LaneAdjustment";
 import ReverseRadiusResults, { type RadiusResult } from "./ReverseRadiusResults";
 import { reverseAdviceReady, reverseRadiusRequest, reverseTangentRequest } from "../lib/reverse-tangent";
 import { CASE_II_DEFAULTS, CaseIIInputs, CaseIIResults } from "./CaseIICarriageways";
@@ -1126,14 +1127,18 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
 
   const lengthCheckResult = lengthCheckMode && spiralLengthCheck?.inputKey === calculationKey ? spiralLengthCheck : null;
   const reverseTangentResult = reverseTangentMode && spiralLengthCheck?.inputKey === calculationKey ? spiralLengthCheck : null;
-  const result = adviceMode ? null : calculation?.results;
+  const needsDotPlacementRecompute = !!calculation?.requires_dot_placement_recompute;
+  const result = adviceMode || needsDotPlacementRecompute ? null : calculation?.results;
   const lanes = calculation?.lanes || {};
   const criteria = (reverseTangentResult || lengthCheckResult || result)?.calculation_metadata?.criteria || {};
   const activeProfileId = inputs.criteria_profile || "mdot-rdsd-2026-04-22";
   const activeProfile = manifest?.criteria_profiles?.find((profile: Dict) => profile.profile_id === activeProfileId);
   const profileOptions = manifest?.options?.profiles?.[activeProfileId] || {};
+  const dotCircularPlacement = activeProfile?.circular_placement;
   const isTdot = activeProfileId.startsWith("tdot");
   const isAashto = activeProfileId.startsWith("aashto");
+  const countFromAxis = !isTdot && inputs.facility === "outside edge" && inputs.area !== "local";
+  const laneAdjustment = (lengthCheckResult || result)?.lane_adjustment;
   const speedOptions = isTdot && inputs.area === "urban"
     ? (profileOptions.urban_speed || profileOptions.speed || [])
     : (profileOptions.speed || manifest?.options?.speed || []);
@@ -1407,7 +1412,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
             </>}
             {!isAashto && <label className="field"><span>{isTdot ? "Roadway layout" : "Facility / rotation"}</span><select value={inputs.facility} disabled={!isTdot && inputs.area === "local"} onChange={(e) => update("facility", e.target.value)}>{(profileOptions.facility || manifest?.options?.facility || []).map((value: string) => <option value={value} key={value}>{value.replace(/\b\w/g, (letter) => letter.toUpperCase())}</option>)}</select></label>}
             <label className="field"><span>Area type</span><select value={inputs.area} onChange={(e) => { const area = e.target.value; updateInputs({ area, speed: isTdot && area === "urban" && Number(inputs.speed) > 60 ? "" : inputs.speed }); }}>{(profileOptions.area || manifest?.options?.area || []).map((value: string) => <option value={value} key={value}>{value.replace(/\b\w/g, (letter) => letter.toUpperCase())}</option>)}</select></label>
-            {!activeProfileId.startsWith("aashto") && <>{input("lane_width", "Lane width (ft)", false, "number")}{input("lanes_rotated", "Lanes rotated", false, "number")}</>}
+            {!activeProfileId.startsWith("aashto") && <>{input("lane_width", "Lane width (ft)", false, "number")}{input("lanes_rotated", countFromAxis ? "Lane widths from rotation axis to pavement edge" : "Total roadway lanes (both directions)", false, "number")}</>}
             {activeProfileId.startsWith("aashto") && <>
               <label className="field"><span>Maximum superelevation</span><select value={inputs.max_superelevation} onChange={e=>update("max_superelevation",e.target.value)}>{profileOptions.max_superelevation?.map((v:number)=><option value={v} key={v}>{v}%</option>)}</select></label>
               <label className="field"><span>Roadway</span><select value={inputs.roadway} onChange={e=>changeRoadway(e.target.value)}><option value="two_way">Two-way undivided</option><option value="one_way">One-way / ramp</option><option value="divided_case_ii">Divided roadway — Case II</option></select></label>
@@ -1424,8 +1429,17 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
               </>}
               {isCaseII && <CaseIIInputs value={inputs.case_ii} settings={inputs} result={result} onChange={changes => updateInputs({case_ii: changes})} onSettingsChange={updateInputs} speeds={speedOptions} spiral={inputs.alignment_type === "spiral"} lengthsOnly={lengthCheckMode} reverseTangent={reverseTangentMode} />}
             </>}
-            {!adviceMode && !spiralMode && !isAashto && <label className="check full"><input type="checkbox" checked={inputs.override_standard_placement} onChange={e=>update("override_standard_placement",e.target.checked)}/>Override standard circular transition placement</label>}
-            {!isCaseII && (!spiralMode && (lengthCheckMode || isAashto || !adviceMode && inputs.override_standard_placement)) && <>
+            {!spiralMode && dotCircularPlacement && <>
+              <label className="field"><span>Circular placement basis</span>
+                <input readOnly value={dotCircularPlacement.basis === "runoff" ? "Runoff only (Lr)" : "Runoff + runout (Lr + Lt)"} />
+                <small>Set by {dotCircularPlacement.source}</small>
+              </label>
+              <label className="field"><span>{dotCircularPlacement.basis === "runoff" ? "Runoff" : "Total transition"} on tangent (%)</span>
+                <input readOnly value={dotCircularPlacement.tangent_percent} />
+                <small>{dotCircularPlacement.basis === "runoff" ? "Approximate split. Tangent runout is beyond the runoff." : "The total transition is split evenly around PC/PT."}</small>
+              </label>
+            </>}
+            {isAashto && !isCaseII && !spiralMode && <>
               <label className="field"><span>Circular placement basis</span><select value={inputs.circular_placement_basis} onChange={e=>update("circular_placement_basis",e.target.value)}><option value="runoff">Runoff only (Lr)</option><option value="runoff_runout">Runoff + runout (Lr + Lt)</option></select><small>{inputs.circular_placement_basis === "runoff_runout" ? "Split the entire transition around PC/PT." : "Split runoff around PC/PT; runout sits beyond its tangent end."} With zero runout, both choices give the same placement.</small></label>
               <label className="field"><span>{inputs.circular_placement_basis === "runoff_runout" ? "Total transition" : "Runoff"} on tangent (%) <b>*</b></span><input type="number" min="0" max="100" value={inputs.runoff_tangent_percent} onChange={e=>update("runoff_tangent_percent",e.target.value)}/><small>{inputs.runoff_tangent_percent !== "" ? `${100-Number(inputs.runoff_tangent_percent)}% on curve` : "Explicit project input required"}. Bank and available-length checks still apply.</small></label>
             </>}
@@ -1445,6 +1459,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
           {...split.dividerProps} />}
         <section className="panel results-panel">
           <div className="panel-heading"><div><p className="step">03</p><h2>{reverseTangentMode ? "Required reverse-curve tangent" : lengthCheckMode ? "Transition Lengths" : "Results"}</h2></div>{(result || lengthCheckResult || reverseTangentResult) && <span className="criteria-tag">{criteria.governing_authority || "Criteria"} sources recorded</span>}</div>
+          {laneAdjustment && <p><LaneAdjustment adjustment={laneAdjustment} /></p>}
           {findingRadii ? <ReverseRadiusResults key={calculationKey}
             result={reverseTangentResult?.result_type === "reverse_radius_search" ? reverseTangentResult as RadiusResult : null}
             onSelect={radii => call("suggest_reverse_radii", reverseRadiusRequest(inputs, radii))} />
@@ -1458,7 +1473,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
             <p className="helper">{lengthCheckResult.scope_note}</p>
             <div className="criteria-reference"><p>Calculation sources</p><ul>{criteriaSources.map((source:Dict,index:number)=><li key={index}><span>{source.component}</span><b>{source.reference}</b><em>{String(source.mode).replaceAll("_"," ")}</em></li>)}</ul>{lengthCheckResult.e_note && <p className="helper">{lengthCheckResult.e_note}</p>}</div>
             {(lengthCheckResult.warnings || []).length > 0 && <div className="result-warning"><strong>Engineering review</strong><ul>{lengthCheckResult.warnings.map((warning:string,index:number)=><li key={index}>{warning}</li>)}</ul></div>}
-          </> : <div className="results-empty"><h3>Ready to check transition lengths</h3><p>Select a design speed and enter the curve radius.</p></div> : !result ? <><div className="results-empty"><div className="road-crown"><i></i><i></i></div><h3>{blockedFindings.length ? "Calculation blocked" : "Ready for curve inputs"}</h3><p>{blockedFindings.length ? "Review the findings below. Diagnostics can be saved in the project and PDF." : "Enter PC, speed, and radius to calculate transition stations and signed lane slopes."}</p></div>{(desktop || landxml || reviewQa) && <SuperelevationAnalysis corridor={corridorDiagram} plan={planView} activeCurveIndex={selectedCurve} qa={reviewQa} inspector={diagramInspector} inspectionPending={inspectionPending} inspectionError={inspectionError} highlights={qaHighlights} onChartStation={inspectDiagramStation} onFinding={openQaFinding} />}</> : <>
+          </> : <div className="results-empty"><h3>Ready to check transition lengths</h3><p>Select a design speed and enter the curve radius.</p></div> : !result ? <><div className="results-empty"><div className="road-crown"><i></i><i></i></div><h3>{needsDotPlacementRecompute ? "Saved DOT placement needs recompute" : blockedFindings.length ? "Calculation blocked" : "Ready for curve inputs"}</h3><p>{needsDotPlacementRecompute ? "Recompute to apply the governing DOT transition placement to this saved curve." : blockedFindings.length ? "Review the findings below. Diagnostics can be saved in the project and PDF." : "Enter PC, speed, and radius to calculate transition stations and signed lane slopes."}</p></div>{(desktop || landxml || reviewQa) && <SuperelevationAnalysis corridor={corridorDiagram} plan={planView} activeCurveIndex={selectedCurve} qa={reviewQa} inspector={diagramInspector} inspectionPending={inspectionPending} inspectionError={inspectionError} highlights={qaHighlights} onChartStation={inspectDiagramStation} onFinding={openQaFinding} />}</> : <>
             {result.carriageways ? <CaseIIResults result={result} stations={calculation?.case_ii_stations} /> : <>
             <div className="metric-grid"><article><span>{result.section_transition ? "Curve cross slope" : "Rate e"}</span><strong>{result.section_transition?.target_slope_label || Number(result.e || 0).toFixed(4)}</strong><small>{result.e_source || "automatic"}</small></article><article><span>Runoff Lr</span><strong>{Number(result.Lr || 0).toFixed(2)}′</strong><small>{inputs.Lr_manual ? "override" : "automatic"}</small></article><article><span>Runout Lt</span><strong>{Number(result.Lt || 0).toFixed(2)}′</strong><small>{inputs.Lt_manual ? "override" : "automatic"}</small></article></div>
             </>}

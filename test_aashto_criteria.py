@@ -974,24 +974,32 @@ class AASHTOTests(unittest.TestCase):
         )
         self.assertFalse(reply["ok"])
 
-    def test_dot_placement_override_preserves_rates(self):
-        for profile in ("mdot", "tdot"):
-            v = inputs(criteria_profile=profile, e_manual="", speed="45", radius="1000")
-            a = super_service.calculate_curve(v)["results"]
-            b = super_service.calculate_curve(
-                {
-                    **v,
-                    "override_standard_placement": True,
-                    "runoff_tangent_percent": "40",
-                }
-            )["results"]
-            self.assertEqual((a["e"], a["Lr"], a["Lt"]), (b["e"], b["Lr"], b["Lt"]))
-            self.assertAlmostEqual(b["reverse_crown_ft"], 1000 - 0.4 * b["Lr"])
-            total = super_service.calculate_curve({**v, "override_standard_placement": True,
-                "circular_placement_basis": "runoff_runout", "runoff_tangent_percent": "50"})["results"]
-            self.assertEqual((a["e"], a["Lr"], a["Lt"]), (total["e"], total["Lr"], total["Lt"]))
-            self.assertAlmostEqual(total["pnc_ft"], 1000 - (total["Lr"] + total["Lt"]) / 2)
-            self.assertAlmostEqual(total["full_super_ft"], 1000 + (total["Lr"] + total["Lt"]) / 2)
+    def test_dot_circular_placement_uses_governing_criteria(self):
+        profiles = {profile["profile_id"]: profile for profile in super_service.application_manifest()["criteria_profiles"]}
+        for profile, basis, percent in (("mdot", "runoff", 70), ("tdot", "runoff_runout", 50)):
+            with self.subTest(profile=profile):
+                v = inputs(criteria_profile=profile, e_manual="", speed="45", radius="1000")
+                standard = super_service.calculate_curve(v)["results"]
+                saved = {**v, "override_standard_placement": True,
+                         "circular_placement_basis": "runoff_runout", "runoff_tangent_percent": "10"}
+                recalculated = super_service.calculate_curve(saved)["results"]
+                self.assertEqual(recalculated, standard)
+                legacy = {**standard, "inputs": {**standard["inputs"], "override_standard_placement": True},
+                          "runoff_tangent_fraction": .1, "pnc_ft": 995}
+                project = super_project.normalize_project({"version": 7, "last_results": legacy})
+                restored = super_service.present_results(project["last_results"])
+                self.assertTrue(restored["requires_dot_placement_recompute"])
+                self.assertFalse(super_service.present_results(recalculated)["requires_dot_placement_recompute"])
+                profile_id = standard["inputs"]["criteria_profile"]
+                placement = profiles[profile_id]["circular_placement"]
+                self.assertEqual((placement["basis"], placement["tangent_percent"]), (basis, percent))
+                self.assertTrue(placement["source"])
+                estimate = super_service.required_curve_lengths(saved)
+                demand = estimate["tangent_lengths"]["rows"]["roadway"]["approach_ft"]
+                expected = standard["Lr"] * .7 + standard["Lt"] if profile == "mdot" else (standard["Lr"] + standard["Lt"]) / 2
+                self.assertAlmostEqual(demand, expected)
+                self.assertAlmostEqual(standard["pc_ft"] - standard["pnc_ft"], expected)
+
 
 
 class TableSelectionTests(unittest.TestCase):
