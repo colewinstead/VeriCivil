@@ -984,6 +984,12 @@ class AASHTOTests(unittest.TestCase):
                          "circular_placement_basis": "runoff_runout", "runoff_tangent_percent": "10"}
                 recalculated = super_service.calculate_curve(saved)["results"]
                 self.assertEqual(recalculated, standard)
+                legacy = {**standard, "inputs": {**standard["inputs"], "override_standard_placement": True},
+                          "runoff_tangent_fraction": .1, "pnc_ft": 995}
+                project = super_project.normalize_project({"version": 7, "last_results": legacy})
+                restored = super_service.present_results(project["last_results"])
+                self.assertTrue(restored["requires_dot_placement_recompute"])
+                self.assertFalse(super_service.present_results(recalculated)["requires_dot_placement_recompute"])
                 profile_id = standard["inputs"]["criteria_profile"]
                 placement = profiles[profile_id]["circular_placement"]
                 self.assertEqual((placement["basis"], placement["tangent_percent"]), (basis, percent))

@@ -330,6 +330,8 @@ def present_results(results: dict, direction: str = "left", station_format: bool
         "results": results,
         "baseline": results,
         "formatted_results": {} if results.get("carriageways") else Super.format_results(results, station_format),
+        "requires_dot_placement_recompute": results.get("runoff_tangent_fraction") is not None
+        and not str(results.get("inputs", {}).get("criteria_profile", "")).startswith("aashto"),
         "lanes": {"left": left_rows, "right": right_rows},
         "section_lanes": section_lanes,
     }

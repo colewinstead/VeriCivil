@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import math
+from criteria_info import MDOT_CIRCULAR_PLACEMENT, TDOT_CIRCULAR_PLACEMENT
 from typing import Iterable
 
 import Super
@@ -79,9 +80,11 @@ def coordinate_compound_curve_transitions(curves: Iterable[dict]) -> list[dict]:
                 p = circular_runoff_fraction(float(controlling["inputs"]["runoff_tangent_percent"]),
                     controlling["inputs"].get("circular_placement_basis", "runoff"), float(controlling["Lr"]), float(controlling["Lt"]))
             elif controlling.get("transition_method") == "tdot_simple_curve_half_total":
-                p = (runoff - float(controlling["Lt"])) / (2 * runoff)
+                runout = float(controlling["Lt"])
+                tangent_share = TDOT_CIRCULAR_PLACEMENT["tangent_percent"] / 100
+                p = (tangent_share * (runoff + runout) - runout) / runoff
             else:
-                p = 0.7
+                p = MDOT_CIRCULAR_PLACEMENT["tangent_percent"] / 100
         if not all(math.isfinite(v) for v in (e1, e2, rate, length, p)) or not 0 <= p <= 1:
             raise ValueError("Compound runoff rate and placement must be finite and valid.")
         before = p if controlling is b else 1 - p
