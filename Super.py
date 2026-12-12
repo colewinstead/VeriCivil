@@ -1141,13 +1141,13 @@ def urban_centerline_le45_lookup(
     return e_rows[-1], float(Lr), float(Lt), "Superelevation (urban <=45 table, min radius exceeded)", note
 
 
-def mdot_drawing_lane_adjustment(rotated_width: float, drawing: str) -> tuple[str, float]:
+def mdot_drawing_lane_adjustment(rotated_width: float, drawing: str) -> tuple[str | None, float]:
     # Drawings index by width from the axis, even when the form takes a total count.
     if rotated_width == 1:
         return "A", 1.0
     factors = {2: 1.0, 2.5: 1.20, 3: 1.33, 4: 1.67}
     if rotated_width not in factors or (drawing == "SE-2D" and rotated_width == 2.5):
-        raise ValueError(f"MDOT {drawing} does not specify a lane adjustment for {rotated_width:g} lane widths of rotation.")
+        return None, 1.0
     return "B", factors[rotated_width]
 
 
@@ -1711,6 +1711,8 @@ def calculate_superelevation(
         elif speed_mph <= 45 and centerline:
             drawing = "SE-2E"
     column, multiplier = mdot_drawing_lane_adjustment(rotated_width, drawing) if drawing else (None, 1.0)
+    # The rates are identical in both columns. Check the applicable column before using any length.
+    lookup_column = column or "A"
     r_normal, r_reverse, r_note = min_radius_for_crown(speed_mph)
     if radius_ft >= r_normal:
         crown_state = "Normal crown"
@@ -1737,17 +1739,17 @@ def calculate_superelevation(
         e, e_source, e_note = rural_table_superelevation(speed_mph, radius_ft)
         if "center" in facility.lower():
             Lr_override, Lt_override, runoff_note = rural_centerline_runoff_runout(
-                speed_mph, e, e_source, column
+                speed_mph, e, e_source, lookup_column
             )
     elif area.startswith("urban") and speed_mph == 50 and "center" in facility.lower():
         e, Lr_override, e_source, e_note = urban_centerline_v50_lookup(
-            radius_ft, column
+            radius_ft, lookup_column
         )
     elif area.startswith("urban") and speed_mph == 50 and "edge" in facility.lower():
-        e, Lr_override, e_source, e_note = urban_edge_v50_lookup(radius_ft, column)
+        e, Lr_override, e_source, e_note = urban_edge_v50_lookup(radius_ft, lookup_column)
     elif area.startswith("urban") and speed_mph <= 45 and "center" in facility.lower():
         e, Lr_override, Lt_override, e_source, e_note = urban_centerline_le45_lookup(
-            speed_mph, radius_ft, column
+            speed_mph, radius_ft, lookup_column
         )
     else:
         friction, friction_note = parse_friction(friction_input, speed_mph)
@@ -1757,17 +1759,21 @@ def calculate_superelevation(
     if (drawing in {"SE-2C", "SE-2D"} and lane_width_ft == 12 and normal_crown == .02
             and not str(rel_grad_input or "").strip()):
         # Both 50 mph drawings provide tangent runout on the same A/B basis.
-        Lt_override = {"A": 48.0, "B": 72.0}[column]
+        Lt_override = {"A": 48.0, "B": 72.0}[lookup_column]
 
     if area.startswith("local"):
         Lr_override, Lt_override, runoff_note = rural_centerline_runoff_runout(
-            speed_mph, e, e_source, column
+            speed_mph, e, e_source, lookup_column
         )
         extra_width, extra_width_note = local_extra_width(speed_mph, radius_ft, lane_width_ft)
 
     # A zero-rate curve above the Table 3-4-A normal-crown radius has no
     # superelevation transition.  Do not create coincident 0%/full-super events.
     normal_crown_only = crown_state == "Normal crown" and abs(e) < 1e-9
+    if drawing and not column and not normal_crown_only and (
+        (Lr_override is not None and L_manual is None) or (Lt_override is not None and Lt_manual is None)
+    ):
+        raise ValueError(f"MDOT {drawing} does not specify a lane adjustment for {rotated_width:g} lane widths of rotation.")
     if normal_crown_only:
         L = 0.0
         Lt = 0.0
@@ -1792,8 +1798,11 @@ def calculate_superelevation(
         "runoff_column": column if not normal_crown_only and L_manual is None and Lr_override is not None else None,
         "runoff_multiplier": multiplier,
         "runout_column": column if not normal_crown_only and Lt_manual is None and Lt_override is not None else None,
+        "runout_factor": bw if not normal_crown_only and Lt_manual is None and Lt_override is None else None,
         "runoff_factor": bw if not normal_crown_only and L_manual is None and Lr_override is None else None,
     }
+    if lane_adjustment["runout_column"]:
+        lane_adjustment["runout_drawing"] = drawing
     result = {
         "calculation_metadata": {
             "engine_version": CALCULATION_ENGINE_VERSION,
@@ -2104,9 +2113,9 @@ def main():
     area_type = input("Area type (rural/urban/local, default rural): ").strip().lower() or "rural"
 
     lane_width_input = input("Lane width used for rotation (ft, default 12): ").strip()
-    lanes_rotated_input = input(
-        "Number of lanes rotated (total lanes in roadway, e.g., 2-8): "
-    ).strip()
+    lane_count_label = ("Total roadway lanes (both directions)" if area_type.startswith("local") or "center" in facility.lower()
+                        else "Lane widths from rotation axis to pavement edge")
+    lanes_rotated_input = input(f"{lane_count_label}: ").strip()
 
     e_manual_input = input("Superelevation rate e (ft/ft), leave blank to auto-compute: ").strip()
     friction_input = input(

@@ -3,6 +3,7 @@
 import ControlIcon from "./ControlIcon";
 import GoreCrossSlopeCheck from "./GoreCrossSlopeCheck";
 import ReverseTangentResults from "./ReverseTangentResults";
+import LaneAdjustment from "./LaneAdjustment";
 import ReverseRadiusResults, { type RadiusResult } from "./ReverseRadiusResults";
 import { reverseAdviceReady, reverseRadiusRequest, reverseTangentRequest } from "../lib/reverse-tangent";
 import { CASE_II_DEFAULTS, CaseIIInputs, CaseIIResults } from "./CaseIICarriageways";
@@ -1130,7 +1131,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
   const isTdot = activeProfileId.startsWith("tdot");
   const isAashto = activeProfileId.startsWith("aashto");
   const countFromAxis = !isTdot && inputs.facility === "outside edge" && inputs.area !== "local";
-  const laneAdjustment = (lengthCheckResult || reverseTangentResult?.curves?.[0] || result)?.lane_adjustment;
+  const laneAdjustment = (lengthCheckResult || result)?.lane_adjustment;
   const speedOptions = isTdot && inputs.area === "urban"
     ? (profileOptions.urban_speed || profileOptions.speed || [])
     : (profileOptions.speed || manifest?.options?.speed || []);
@@ -1442,12 +1443,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
           {...split.dividerProps} />}
         <section className="panel results-panel">
           <div className="panel-heading"><div><p className="step">03</p><h2>{reverseTangentMode ? "Required reverse-curve tangent" : lengthCheckMode ? "Transition Lengths" : "Results"}</h2></div>{(result || lengthCheckResult || reverseTangentResult) && <span className="criteria-tag">{criteria.governing_authority || "Criteria"} sources recorded</span>}</div>
-          {!isAashto && laneAdjustment && <p className="helper">
-            {laneAdjustment.widths_rotated} lanes rotated
-            {laneAdjustment.runoff_column && <> · Runoff column {laneAdjustment.runoff_column}
-              {laneAdjustment.runoff_multiplier !== 1 && <> × {laneAdjustment.runoff_multiplier}</>}</>}
-            {laneAdjustment.runoff_factor != null && <> · Runoff factor {laneAdjustment.runoff_factor}</>}
-          </p>}
+          {laneAdjustment && <p><LaneAdjustment adjustment={laneAdjustment} /></p>}
           {findingRadii ? <ReverseRadiusResults key={calculationKey}
             result={reverseTangentResult?.result_type === "reverse_radius_search" ? reverseTangentResult as RadiusResult : null}
             onSelect={radii => call("suggest_reverse_radii", reverseRadiusRequest(inputs, radii))} />

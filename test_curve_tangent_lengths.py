@@ -55,6 +55,13 @@ class CurveTangentLengthTests(unittest.TestCase):
             super_service.required_curve_lengths(dict(speed="50", radius="1510", area="urban",
                                                       facility="outside edge", lanes_rotated="2.5"))
 
+    def test_mdot_untabulated_width_can_keep_normal_crown_or_use_manual_lengths(self):
+        inputs = dict(speed="50", pc="1000", pt="3000", lanes_rotated="3")
+        crown = super_service.required_curve_lengths(dict(inputs, radius="100000"))
+        self.assertTrue(crown["normal_crown_only"])
+        manual = super_service.calculate_curve(dict(inputs, radius="1500", Lr_manual="250", Lt_manual="100"))["results"]
+        self.assertEqual((manual["Lr"], manual["Lt"]), (250, 100))
+
     def test_four_lane_tdot_and_aashto_keep_the_two_lane_adjustment(self):
         base = dict(speed="30", radius="261", area="urban", pc="1000", pt="3000")
         tdot = super_service.calculate_curve(dict(base, criteria_profile="tdot", lanes_rotated="4"))["results"]

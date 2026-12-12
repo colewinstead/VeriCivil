@@ -355,9 +355,8 @@ def calculation_sources(results: dict[str, Any]) -> list[dict[str, str]]:
         sources.append(_source("Tangent runout", "MDOT STD. DWG SE-3A"))
     elif area.startswith("urban") and speed <= 45 and "center" in facility:
         sources.append(_source("Tangent runout", "MDOT STD. DWG SE-2E"))
-    elif area.startswith("urban") and speed == 50 and (results.get("lane_adjustment") or {}).get("runout_column"):
-        drawing = "SE-2C" if "center" in facility else "SE-2D"
-        sources.append(_source("Tangent runout", f"MDOT STD. DWG {drawing}"))
+    elif (results.get("lane_adjustment") or {}).get("runout_drawing"):
+        sources.append(_source("Tangent runout", f"MDOT STD. DWG {results['lane_adjustment']['runout_drawing']}"))
     else:
         sources.extend(_equation_sources("Tangent runout", results, "Tangent runout formula"))
     return sources
