@@ -1,6 +1,8 @@
 from app_info import CALCULATION_ENGINE_VERSION
 from criteria_info import (
+    MDOT_CIRCULAR_PLACEMENT,
     MDOT_PROFILE_ID,
+    TDOT_CIRCULAR_PLACEMENT,
     applicable_drawings_label,
     calculation_sources_label,
     criteria_for_result,
@@ -1447,6 +1449,7 @@ def _calculate_tdot_superelevation(
             Lt = L * normal_crown / e
 
     total_transition = L + Lt
+    tangent_transition = total_transition * (TDOT_CIRCULAR_PLACEMENT["tangent_percent"] / 100)
     warnings: list[str] = []
     if lookup.get("below_minimum_radius") and e_manual is None:
         warnings.append(str(lookup["note"]))
@@ -1518,7 +1521,7 @@ def _calculate_tdot_superelevation(
         "segments": {
             "runoff_Lr": L,
             "runout_Lt": Lt,
-            "half_total_transition": total_transition / 2.0,
+            "half_total_transition": tangent_transition,
             "total_transition": total_transition,
         },
         "warnings": warnings,
@@ -1555,20 +1558,20 @@ def _calculate_tdot_superelevation(
         if spiral_options is not None:
             return _station_tdot_rd18_spiral(result, spiral_options, pc_ft, pt_ft,
                                             normalized_equations, alignment_station_range)
-        pnc_ft = pc_ft - total_transition / 2.0
+        pnc_ft = pc_ft - tangent_transition
         zero_crown_ft = pnc_ft + Lt
         reverse_section_ft = zero_crown_ft + Lt
-        full_super_ft = pc_ft + total_transition / 2.0
+        full_super_ft = pc_ft + tangent_transition
 
         full_super_out_ft = None
         zero_crown_out_ft = None
         reverse_section_out_ft = None
         pnc_out_ft = None
         if pt_ft is not None:
-            full_super_out_ft = pt_ft - total_transition / 2.0
+            full_super_out_ft = pt_ft - tangent_transition
             zero_crown_out_ft = full_super_out_ft + L
             reverse_section_out_ft = zero_crown_out_ft - Lt
-            pnc_out_ft = pt_ft + total_transition / 2.0
+            pnc_out_ft = pt_ft + tangent_transition
 
         result.update({
             "pc_ft": pc_ft,
@@ -1646,12 +1649,6 @@ def calculate_superelevation(
                   "Lr_manual": L_manual_input, "Lt_manual": Lt_manual_input,
                   "friction":friction_input, "rel_grad":rel_grad_input}
         return calculate(values, station_equations, alignment_station_range, compound_sides=compound_sides, lengths_only=lengths_only)
-    if not spiral and profile_options and str(profile_options.get("override_standard_placement")).lower() in {"true","1"}:
-        from aashto_superelevation import override_circular_placement
-        result = calculate_superelevation(pc_input, pt_input, speed_input, radius_input, facility, area_type,
-            lane_width_input, lanes_rotated_input, e_manual_input, friction_input, rel_grad_input,
-            normal_crown_input, L_manual_input, Lt_manual_input, station_equations, alignment_station_range, profile_id)
-        return override_circular_placement(result, profile_options.get("runoff_tangent_percent", ""), basis=profile_options.get("circular_placement_basis", "runoff"), compound_sides=compound_sides)
     if profile_id == tdot_criteria.TDOT_PROFILE_ID:
         return _calculate_tdot_superelevation(
             pc_input,
@@ -1767,6 +1764,10 @@ def calculate_superelevation(
         )
         extra_width, extra_width_note = local_extra_width(speed_mph, radius_ft, lane_width_ft)
 
+    tangent_percent = MDOT_CIRCULAR_PLACEMENT["tangent_percent"]
+    tangent_share = tangent_percent / 100
+    curve_share = (100 - tangent_percent) / 100
+
     # A zero-rate curve above the Table 3-4-A normal-crown radius has no
     # superelevation transition.  Do not create coincident 0%/full-super events.
     normal_crown_only = crown_state == "Normal crown" and abs(e) < 1e-9
@@ -1862,8 +1863,8 @@ def calculate_superelevation(
         "segments": {
             "runoff_Lr": L,
             "runout_Lt": Lt,
-            "approx_0p7L": 0.7 * L,
-            "approx_0p3L": 0.3 * L,
+            "approx_0p7L": tangent_share * L,
+            "approx_0p3L": curve_share * L,
             "total_transition": L + Lt,
         },
     }
@@ -1874,16 +1875,16 @@ def calculate_superelevation(
         normalized_equations = normalize_station_equations(station_equations)
         pc_ft = civil_to_internal_station(pc_civil_ft, normalized_equations, alignment_station_range)
         pt_ft = civil_to_internal_station(pt_civil_ft, normalized_equations, alignment_station_range) if pt_civil_ft is not None else None
-        reverse_crown_ft = pc_ft - 0.7 * L
+        reverse_crown_ft = pc_ft - tangent_share * L
         pnc_ft = reverse_crown_ft - Lt
-        full_super_ft = pc_ft + 0.3 * L
+        full_super_ft = pc_ft + curve_share * L
 
         full_super_out_ft = None
         reverse_crown_out_ft = None
         pnc_out_ft = None
         if pt_ft is not None:
-            full_super_out_ft = pt_ft - 0.3 * L
-            reverse_crown_out_ft = pt_ft + 0.7 * L
+            full_super_out_ft = pt_ft - curve_share * L
+            reverse_crown_out_ft = pt_ft + tangent_share * L
             pnc_out_ft = reverse_crown_out_ft + Lt
 
         result.update({

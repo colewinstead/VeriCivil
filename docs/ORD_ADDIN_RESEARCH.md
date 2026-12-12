@@ -1,371 +1,108 @@
-# OpenRoads Designer Add-In Research and Handoff
-
-**Project:** Superelevation Calculator  
-**Repository:** <https://github.com/colewinstead/VeriCivil>
-**Research date:** July 13, 2026  
-**Current assumption:** The target product is believed to be OpenRoads Designer 2025, but the complete installed version/build has not yet been confirmed.
-
-## Purpose
-
-This document captures the research and decisions made while evaluating how to turn the existing Python Superelevation Calculator into an OpenRoads Designer (ORD) add-in. It is intended to be sufficient handoff material for continuing development on another computer.
-
-The desired end-state is an ORD add-in that follows the existing calculator workflow but automates the input and output steps:
-
-1. Select an alignment in ORD.
-2. Read its geometry, stationing, curves, and project units.
-3. Run the existing superelevation calculations.
-4. Generate LandXML, an ORD superelevation CSV, an overlay DXF, and optionally a PDF report in one operation.
-5. Potentially create native ORD superelevation sections, lanes, and transitions after a preview/confirmation step.
-
-## Current repository assessment
-
-The existing program is a Windows desktop Python application using Tkinter. It already provides:
-
-- MDOT-oriented superelevation calculations.
-- Manual curve entry and LandXML alignment input.
-- Normal crown and full-superelevation cases.
-- Station equation handling.
-- Lane-by-lane transition stations and signed cross slopes.
-- ORD-compatible CSV output.
-- Real-coordinate overlay DXF output.
-- PDF calculation reports.
-- Project JSON persistence.
-- Optional MDOT East/West coordinate transformations.
-
-The code is already separated well enough to support an add-in migration:
-
-| Existing file | Responsibility | Add-in disposition |
-|---|---|---|
-| `Super.py` | Core criteria tables, station conversion, and calculations | Port to a testable C# core library |
-| `super_lane.py` | Lane profiles and slope interpolation | Port to the C# core library |
-| `super_exports.py` | Lane-event normalization and ORD CSV mapping | Port or share through golden test vectors |
-| `super_landxml.py` | LandXML parsing and station-to-coordinate geometry | Replace input side with an ORD model adapter; retain/extend for file support |
-| `super_dxf.py` | Detail and overlay DXF creation | Initially retain as a sidecar or port later |
-| `super_pdf.py` | PDF report generation | Initially retain as a sidecar or port later |
-| `super_project.py` | JSON project persistence | Retain compatibility or replace with a C# model |
-| `super_app.py` | Current Tkinter interface | Replace with an ORD-hosted C# UI |
-
-At the time of the assessment, all **35 automated tests passed** with:
-
-```powershell
-python -m unittest -v
-```
-
-The existing tests cover calculation sharing, lane signs, station formatting, station equations, LandXML parsing, coordinate transforms, ORD CSV mapping, project compatibility, and DXF generation. These tests should serve as the behavior baseline for the C# port.
-
-## Feasibility conclusion
-
-The requested workflow is feasible. Bentley supports managed OpenRoads add-ins written in C# or managed C++, compiled as x64 DLLs and loaded into ORD. The managed SDK provides access to the active DGN and the civil geometry model. Bentley also documents an Edit SDK with superelevation-related types, including concepts such as:
-
-- `SuperElevationSectionEdit`
-- `SuperElevationEdit`
-- `SuperElevationTransitionEdit`
-
-The exact constructors, methods, restrictions, and transaction requirements must be verified in the documentation installed with the **exact matching ORD SDK**. Public web documentation is not detailed enough to design the native writer without the installed SDK reference and examples.
-
-## Recommended repository strategy
-
-Use the existing repository for the prototype and initial implementation.
-
-The add-in is another interface to the same engineering engine, so keeping both implementations together provides:
-
-- One source of truth for calculation behavior.
-- Shared fixtures and expected results.
-- Easier Python-versus-C# parity testing.
-- Coordinated changes to criteria, formulas, and output formats.
-- Continued availability of the standalone desktop application.
-
-Suggested structure:
-
-```text
-VeriCivil/
-|-- Super.py
-|-- super_app.py
-|-- tests/
-|-- shared-test-data/
-|-- ord-addin/
-|   |-- SuperElevation.sln
-|   |-- SuperElevation.Core/
-|   |-- SuperElevation.OrdAddin/
-|   `-- SuperElevation.Core.Tests/
-`-- docs/
-```
-
-Development should begin on a branch such as `feature/ord-addin-prototype`. The existing `main` branch and Python release should remain functional throughout the work.
-
-A separate repository should be considered if the add-in must be private while the current repository remains public, has separate commercial ownership or release management, or Bentley licensing terms create a different publication boundary.
-
-**Do not commit Bentley SDK assemblies, installers, credentials, or license files.** Project references should resolve against a locally installed SDK through build variables.
-
-The repository currently has no selected open-source license. Before third-party distribution, both the project license and the Bentley SDK redistribution rules need review.
-
-## Recommended architecture
-
-### 1. `SuperElevation.Core`
-
-A Bentley-independent C# class library containing:
-
-- Station parsing and formatting.
-- Station-equation conversion.
-- Criteria lookup tables.
-- Superelevation rate, runoff, and tangent-runout calculations.
-- Lane event generation.
-- Input validation and engineering warnings.
-- Neutral data models for alignments, curves, lanes, and results.
-
-This library must not reference ORD assemblies. It should be testable on any development machine.
-
-### 2. `SuperElevation.OrdAddin`
-
-The C# managed ORD add-in containing:
-
-- The Bentley add-in entry point.
-- `CommandTable.xml` and key-ins.
-- Ribbon or workflow command registration.
-- An ORD-hosted WPF or WinForms panel.
-- Selection of the active civil alignment.
-- ORD-specific model reading and writing.
-- Configuration and deployment files.
-
-### 3. ORD model adapter
-
-An adapter layer should convert the selected ORD civil alignment into neutral core models. It should read:
-
-- Alignment name and civil identity.
-- Start/end station and station equations.
-- Lines, circular arcs, and spirals.
-- Curve direction and radius.
-- Linear and angular units.
-- Coordinate system/context where available.
-- Existing superelevation sections, lanes, and corridors where relevant.
-
-The calculator should not require an intermediate LandXML file internally. Reading the civil alignment directly avoids round-trip losses. LandXML should be generated as an output deliverable when requested.
-
-### 4. Output service
-
-A single command, tentatively named **Build Superelevation Package**, should write a predictable set of deliverables:
-
-```text
-Alignment_Name.xml
-Alignment_Name_Superelevation.csv
-Alignment_Name_Overlay.dxf
-Alignment_Name_Report.pdf
-Alignment_Name_Summary.txt
-```
-
-The user should select an output folder once. File naming, overwrite policy, and enabled deliverables should be stored in project or user settings.
-
-### 5. Native ORD writer
-
-The native writer would use the Edit SDK to create or update:
-
-- A superelevation section associated with the selected alignment.
-- Left and right lanes.
-- Lane widths, names, and offsets.
-- Pivot/crown behavior.
-- Transition stations and calculated cross slopes.
-- Corridor assignments, if supported and requested.
-
-This writer should run as one ORD transaction so failure or user undo does not leave partially created civil objects.
-
-## Proposed user workflow
-
-The add-in can closely follow the current program:
-
-1. User selects a horizontal alignment in ORD.
-2. User opens the Superelevation Calculator panel.
-3. The add-in fills alignment name, station range, curves, curve direction, radius, and station equations automatically.
-4. User selects or confirms a saved design preset, such as facility type, area, speed, lane layout, crown, and feature definitions.
-5. User clicks **Build Superelevation Package**.
-6. The add-in calculates every eligible curve and creates the selected output files.
-7. The add-in displays a compact summary of outputs, warnings, and blocked items.
-8. If native authoring is enabled, the add-in presents a preview such as:
-
-   ```text
-   8 curves
-   2 lanes
-   47 transition points
-   Section limits 100+00 to 245+50
-   ```
-
-9. User clicks **Create in ORD** to write the native civil objects.
-
-File generation can be truly one-click. A preview/confirmation is recommended before altering the DGN because feature definitions, lane mapping, and existing civil objects can make an incorrect write expensive to repair.
-
-## Native lane configuration requirements
-
-An alignment alone does not contain every decision required to create lanes. The add-in needs a saved organization or project preset containing:
-
-- Superelevation section feature definition.
-- Number of lanes on each side.
-- Lane width for each lane.
-- Lane naming convention.
-- Alignment-relative left/right mapping.
-- Normal crown values.
-- Pivot point and rotation behavior.
-- Section limits and gap/overlap rules.
-- Corridor assignment behavior.
-- Rules for replacing or preserving existing superelevation objects.
-
-After the initial preset is configured, these values can default automatically for subsequent alignments.
-
-## LandXML considerations
-
-There are two possible LandXML strategies:
-
-1. Use an ORD-supported geometry export operation if the SDK exposes a reliable callable API for the target release.
-2. Serialize LandXML directly from the geometry read through the ORD SDK.
-
-The second approach is more deterministic for automation, but requires a proper writer and schema validation.
-
-The current application parses lines and circular arcs and warns about spiral geometry. A production ORD add-in should add full spiral handling for:
-
-- Reading the selected alignment.
-- LandXML output.
-- Station-to-coordinate evaluation.
-- DXF geometry generation.
-- Transition and curve-boundary validation.
-
-This is an important production requirement because real roadway alignments commonly contain spirals.
-
-## Python reuse versus a C# port
-
-### Fast prototype
-
-A small C# add-in could read ORD data and invoke the existing packaged Python application or a headless Python process using JSON files. This would reduce the initial calculation rewrite.
-
-Advantages:
-
-- Faster proof of concept.
-- Immediate reuse of current calculations and exports.
-- Easier parity with the existing application.
-
-Disadvantages:
-
-- Python runtime and dependency deployment inside an engineering environment.
-- More difficult debugging across process boundaries.
-- Increased IT approval and support burden.
-- More complicated error handling and version management.
-
-### Recommended production direction
-
-Port the core engineering calculations and lane-event logic to C#. Keep the Python version as the reference implementation until parity tests pass. PDF and DXF generation may temporarily remain in a packaged sidecar, then be ported later if a single-DLL deployment is important.
-
-## Implementation phases and rough effort
-
-These estimates assume one developer with C# experience and some ORD SDK familiarity. SDK learning, organization-specific workspace behavior, or multi-version support can increase them.
-
-| Phase | Outcome | Rough effort |
-|---|---|---:|
-| 1. SDK proof of concept | Add-in loads, command runs, selected alignment can be identified | 1-2 weeks |
-| 2. Integrated read-only calculator | ORD panel reads alignment and runs calculations | 3-6 additional weeks |
-| 3. One-click export package | LandXML, CSV, DXF, PDF, and summary output | 2-4 additional weeks |
-| 4. Native authoring | Create/update sections, lanes, transitions, and optional corridor assignments | 4-8+ additional weeks |
-| 5. Production hardening | Workspace presets, signing, installer, version testing, documentation | Depends on deployment scope |
-
-A minimal launcher that only opens the current application from ORD could take approximately 1-2 weeks, but it would not provide the desired integration.
-
-## Main risks and open questions
-
-1. **Exact ORD version:** "2025" is not specific enough for SDK references. The full build number is required.
-2. **SDK access:** Bentley states that the matching SDK is a separate download and access may require a valid Bentley Development Network contract plus appropriate download roles.
-3. **Edit API availability:** Superelevation edit types are documented, but exact capabilities and restrictions must be confirmed from the installed version's reference.
-4. **Spiral support:** The current Python geometry/export path does not fully support spirals.
-5. **Feature definitions:** Native objects depend on organization workspace definitions and standards.
-6. **Existing objects:** The replacement/update policy must avoid duplicate sections and unintended corridor changes.
-7. **Station equations:** Civil/display station regions must remain consistent across ORD objects, CSV, LandXML, DXF, and reports.
-8. **Units and coordinates:** US survey foot, international foot, coordinate systems, and DGN working units must be handled explicitly.
-9. **Multi-version support:** Each target ORD release may require a separate build and validation cycle.
-10. **Distribution:** Code signing, trusted add-in paths, configuration variables, and Bentley redistribution rules need to be addressed.
-
-## What is required on the ORD development computer
-
-### Essential
-
-1. OpenRoads Designer installed.
-2. The exact full ORD version/build from **Help > About OpenRoads Designer**.
-3. The matching ORD SDK installed. Bentley documentation gives the common SDK location as:
-
-   ```text
-   C:\Program Files\Bentley\OpenRoadsDesignerCONNECTSDK
-   ```
-
-4. Visual Studio and the compiler/toolchain expected by that SDK version.
-5. Access to the SDK developer shell, installed examples, reference documentation, and managed SDK example solution.
-6. A sanitized test DGN containing at least one representative alignment.
-
-### Strongly preferred test data
-
-- One line-and-arc alignment.
-- One alignment containing spirals.
-- An alignment with station equations.
-- A file with an existing superelevation section and lanes.
-- A corridor that uses or could use the section.
-- Relevant non-confidential DGN libraries, feature definitions, configuration files, and workspace dependencies.
-- A known correct expected calculation/output example.
-- Screenshots or documentation showing the organization's normal lane names, feature definitions, and pivot behavior.
-
-Do not place confidential project data into the public repository. Create stripped-down fixtures or keep test projects in a separately ignored local folder.
-
-## First tasks on the ORD computer
-
-1. Record the full ORD version/build.
-2. Confirm that the installed SDK version exactly matches the product.
-3. Locate and build Bentley's managed SDK example from the SDK developer shell.
-4. Load the example DLL into ORD and verify that a key-in executes.
-5. Inspect the installed Geometry Model and Edit SDK documentation for:
-   - Alignment selection and geometry traversal.
-   - Station equations.
-   - Spiral geometry.
-   - Superelevation section/lane/transition read APIs.
-   - Superelevation edit APIs.
-   - Civil transactions, persistence, and undo.
-6. Copy or create a sanitized DGN fixture.
-7. Create the `feature/ord-addin-prototype` branch.
-8. Scaffold the C# solution under `ord-addin/` without committing Bentley binaries.
-9. Implement a proof-of-concept command that reports the selected alignment name and curve count.
-10. Add golden JSON fixtures from the Python engine, then begin porting the calculation core.
-
-## Suggested proof-of-concept acceptance criteria
-
-The first milestone should be deliberately small:
-
-- The add-in DLL loads successfully in the exact target ORD release.
-- A command or ribbon button opens the add-in panel.
-- The user can select a civil horizontal alignment.
-- The add-in displays its name, station range, units, and number of curves.
-- Lines, arcs, spirals, and station equations are enumerated without changing the DGN.
-- The extracted neutral model can be saved as JSON for test comparison.
-
-Only after this milestone should the project commit to the full native writer design.
-
-## Bentley documentation consulted
-
-- [OpenRoads Designer SDK download](https://bentleysystems.service-now.com/community?id=kb_article_view&sysparm_article=KB0020264)
-- [How to download the matching OpenRoads Designer SDK](https://bentleysystems.service-now.com/community?id=kb_article_view&sysparm_article=KB0012542)
-- [General SDK download access requirements](https://bentleysystems.service-now.com/community?id=kb_article_view&sysparm_article=KB0018646)
-- [OpenRoads Designer SDK Developer Guide](https://bentleysystems.service-now.com/community?id=kb_article_view&sysparm_article=KB0012549)
-- [Setting up managed versus unmanaged development](https://bentleysystems.service-now.com/community?id=kb_article_view&sysparm_article=KB0012565)
-- [Developing with the Managed SDK](https://bentleysystems.service-now.com/community?id=kb_article_view&sysparm_article=KB0012555)
-- [Installing the matching ORD SDK](https://bentleysystems.service-now.com/community?id=kb_article_view&sysparm_article=KB0012552)
-- [Edit SDK reference overview including superelevation edit types](https://bentleysystems.service-now.com/community?id=kb_article_view&sysparm_article=KB0094611)
-- [Superelevation feature definitions and workspace standards](https://bentleysystems.service-now.com/community?id=kb_article_view&sysparm_article=KB0018593)
-- [LastMile Utilities as a C# ORD add-in example](https://bentleysystems.service-now.com/community?id=kb_article_view&sysparm_article=KB0018872)
-
-## Current machine status at handoff
-
-- Repository location: `C:\Python Projects\VeriCivil`
-- Git branch: `main`
-- Remote: `https://github.com/colewinstead/VeriCivil`
-- The repository was clean and synchronized with `origin/main` before this document was added.
-- No OpenRoads Designer or matching ORD SDK installation was detected on this computer during the research.
-- The user believes the eventual target is ORD 2025, but the full version/build remains unknown.
-- No add-in code has been created yet.
-
-## Recommended immediate decision
-
-Proceed with the same repository and target the following MVP:
-
-> Select an ORD alignment, read its geometry and stationing directly, calculate all supported curves, review the results in an ORD-hosted panel, and generate LandXML, ORD CSV, overlay DXF, and PDF outputs as one package.
-
-Treat native creation of ORD superelevation sections and lanes as the next phase after the read-only extraction and one-click export workflow is verified against real project data.
+# Porting VeriCivil to OpenRoads Designer
+
+*Research updated 11 December 2026. The original July handoff identified OpenRoads Designer (ORD) 2025 as the likely target. The pilot workstation’s exact ORD build, workspace, and SDK entitlement still need confirmation.*
+
+## Recommendation
+
+Use a **managed C# add-in with a local Python worker** for the first integrated pilot. C# owns the ORD selection, model access, and command UI. The worker calls VeriCivil’s existing calculation and export code through a versioned JSON interface. Start with Superelevation and let the designer review the calculated results before exporting. Bentley’s 2025 SDK already shows how to resolve a selected alignment and host a managed command. [Bentley’s managed add-in guide][managed] · [Bentley’s alignment selection example][creator] · [VeriCivil’s calculation and export service](../super_service.py)
+
+Offer **CSV import into ORD** as the first way to apply the calculated values to a DGN. An SDK-based writer is a credible follow-on. Bentley publishes section and lane creation examples, transition readback, transition creation APIs, and corridor point-control examples. Verify these together on the exact target build before enabling direct writes. [Section and lane sample][creator] · [Transition readback sample][transition-read] · [Transition creation API][transition-add] · [Corridor sample][assign]
+
+If the pilot can run on **ORD 2026 Update 1**, time-box a second prototype using Bentley’s in-product Python SDK. The release notes label it a **Technology Preview**. Prove civil alignment and superelevation coverage, Python dependency compatibility, and deployment before choosing it for production. [Bentley’s OpenX 2026 Update 1 release notes][python-preview]
+
+## What can be reused today
+
+The browser and current Electron desktop app already share the React interface and the Python engine through Pyodide. The older Tkinter app remains useful as a reference, but the current project and service interfaces are the starting points for integration. VeriCivil also serves Crushed Stone Base and Guardrail through its top-level service. Superelevation is the first ORD pilot because it already consumes alignment data and exports ORD CSV. [Browser calculator](../web/app/CalculatorApp.tsx) · [Electron renderer](../web/desktop/renderer.tsx) · [Pyodide worker](../web/public/pyodide-worker.js) · [Legacy UI](../super_app.py) · [Multi-calculator service](../vericivil_service.py)
+
+| Existing component | Role in the add-in |
+| --- | --- |
+| [Super.py](../Super.py), [super_transition.py](../super_transition.py), [super_lane.py](../super_lane.py) | Reuse the existing criteria, station and calculation behavior, lane profiles, and cross-slope signs. |
+| [super_service.py](../super_service.py), [super_project.py](../super_project.py) | Reuse Python dispatch, structured errors, and project compatibility. Add a thin headless entry point for the worker. |
+| [super_landxml.py](../super_landxml.py) | Reuse import, station equations, and geometry evaluation. A new adapter is needed to feed native ORD geometry directly. |
+| [super_exports.py](../super_exports.py), [super_pdf.py](../super_pdf.py), [super_dxf.py](../super_dxf.py) | Reuse ORD CSV mapping, PDF reports, and DXF detail and plan-overlay generation. A LandXML geometry writer would be new work if Bentley’s export cannot serve the pilot. |
+
+The LandXML path already handles supported spiral cases and documents the comparisons made against ORD exports. Keep its warnings and existing engineering scope, including the Case II ORD CSV block and the documented limits on AASHTO lane and pivot combinations. PDF and DXF export have broader coverage than ORD CSV for some cases. The report’s validation ran `python -m unittest -v` with **361 tests run, 3 skipped, and exit code 0**. That exercises VeriCivil’s current behavior. An ORD host and matching SDK were unavailable for an in-product test. [AASHTO implementation and validation record](AASHTO_2018.md) · [Current export dispatch](../super_service.py)
+
+## What the ORD SDK can do
+
+| Capability | Bentley evidence and target-build check |
+| --- | --- |
+| **Load an add-in** | Bentley’s 2025 sample builds a DLL and can be loaded with `mdl load ManagedSDKExample`. The managed guide shows an x64 target, the `Bentley.MstnPlatformNET.AddIn` base class, an `MdlTaskID`, and an embedded `CommandTable.xml` for key-ins. The SDK examples include a dockable WPF window and an alignment-picking tool. Use the exact installed project to confirm the .NET target. [Using the 2025 examples][using-examples] · [Managed project setup][managed] |
+| **Read a selected alignment** | The 2025 creator sample locates an element through `DgnElementSetTool` and resolves it with `Alignment.CreateFromElement`. Bentley documents civil model access via `ConsensusConnection` and linear elements for lines, arcs, and spirals. Its stationing sample shows the difference between distances along the geometry and formatted stations. Its 2026 reference documents conversion between station regions and distances. Verify compound and nested geometry, equation regions, model units, geographic coordinate system, and reference attachment transforms against the selection and ORD reports. [Selection sample][creator] · [Road libraries][libraries] · [Stationing sample][stationing] · [Stationing API][station-api] |
+| **Read existing superelevation** | In the 2025 example, an alignment’s sections expose lanes, whose transitions expose distance, cross slope, pivot edge, transition type, and nonlinear curve length. Use this as the readback path for comparing ORD-imported CSV with an SDK authoring prototype. Verify model ownership and references, transition point type, signs, orientation, and the distance basis. [Transition readback sample][transition-read] |
+| **Create sections and lanes** | The 2025 creator sample calls `GeometricModel.CreateSingleSuperElevationSection`, applies a feature definition, and calls `SuperElevationSection.AddSuperElevation` for each lane. The lane call supplies side, inside-edge offset, width, initial slope, and distance limits. Verify each workspace’s definitions and the preset’s physical lane and pivot mapping in a copied DGN. [Section and lane sample][creator] · [Bentley’s workspace guidance][workspace] |
+| **Write transition points** | Bentley documents `SuperElevation.AddSuperElevationTransition` and `GeometricModel.CreateSuperElevationTransition` in its 2026 API and earlier CONNECT reference. The inputs include distance, slope, pivot edge, transition type, point type, and nonlinear curve length. Bentley’s technical knowledge base also shows `SuperElevationTransitionEdit.CreateSuperElevationTransition`. Inspect the matching 2025 SDK for the callable route and confirm enum and value meanings, boundary behavior, persistence, and readback. [Add transition][transition-add] · [Create transition][transition-create] · [Earlier CONNECT interface][transition-connect] · [Bentley Edit SDK examples][transition-edit] |
+| **Assign lanes to a corridor** | Bentley’s 2025 sample calls `SuperElevation.AddPointControl` with the corridor, controlled pavement point, pivot point, priority, and distance limits. The product workflow requires an active corridor file and template points flagged for superelevation for automatic mapping. Validate against the organization’s actual template and check the resulting corridor cross slopes. [Corridor SDK sample][assign] · [ORD corridor assignment workflow][assign-help] |
+| **Persist edits** | Bentley’s creator example calls `StartTransientMode` and `PersistTransients`. Prove that cancellation, a failed intermediate operation, and ORD Undo leave the file in the intended state. Check duplicate handling and persistence after save and reopen. [Creation and persistence sample][creator] · [SDK library overview][libraries] |
+
+Normalize the adapter output before handing it to Python. Carry source model and element identifiers, alignment direction, ordered element geometry, distance along alignment, start and end station, station equations, explicit distance and coordinate units, and CRS or attachment-transform provenance. Preserve raw distance and station region alongside the displayed station label. A repeated station label is ambiguous without its region. Include unknown or unsupported geometry and units as explicit validation results. Compare against ORD’s station report and LandXML from the same alignment before using the adapter for exports. [Bentley stationing sample][stationing] · [LandXML export documentation][landxml] · [VeriCivil’s LandXML adapter](../super_landxml.py)
+
+## Routes to compare
+
+| Route | What it delivers | Trade-off |
+| --- | --- | --- |
+| **File exchange with ORD tools** | Export the selection from ORD to LandXML, calculate in VeriCivil, and import its CSV into existing ORD lanes. Bentley also documents a LandXML batch-export key-in, which could shorten the handoff. [Export Geometry][landxml] · [Import Superelevation][csv] | Fastest baseline and useful without an SDK build. User selection and import remain separate operations. |
+| **ORD launcher for current Electron app** | Open an existing `.vericivil` or `.json` project from an ORD key-in. A geometry handoff would require staging a compatible project or extending the file-open contract. [Desktop startup](../desktop/main.cjs) · [Project handling](../desktop/projects.cjs) | Reuses the current interface in a separate window. Current launch arguments accept projects, with LandXML still imported through the app. |
+| **Managed C# add-in + local Python worker** | Select geometry, preview results, and export a package from inside ORD using VeriCivil’s existing engine. Start with a key-in and a small WPF review panel based on Bentley’s sample. [Using the 2025 examples][using-examples] · [VeriCivil Python service](../super_service.py) | Recommended pilot. Requires a packaged worker and dependency testing on the target workstation. |
+| **Managed add-in + WebView2** | Host locally staged React/Pyodide assets in an ORD panel. Replace the Electron preload and file host interface with a narrow bridge for selection, project I/O, and approved exports. [Desktop bridge](../desktop/preload.cjs) · [Web runtime preparation](../web/desktop/prepare-runtime.mjs) · [Microsoft’s WebView2 deployment guide][webview] | Preserves more of the current UI. Validate worker/WASM loading, offline packaging, host messaging, and WebView2 runtime policy before adopting it. |
+| **ORD Python SDK** | Bentley documents running Python directly in ORD and OpenRail Designer 2026 Update 1 as a Technology Preview. [OpenX release notes][python-preview] | Potentially the smallest bridge. Supported civil APIs, dependency installation, and preview use at the pilot site remain open. |
+| **All C# or native C++** | Bentley documents managed and unmanaged SDK routes. A full C# calculator would bring the calculation and export code into the ORD add-in’s runtime. [ORD SDK scope][sdk-scope] · [Using the 2025 examples][using-examples] | Creates a second implementation to keep in parity with Python. Consider it only if deployment rules rule out a worker and the project funds parity work. Use unsupported-geometry and export fixtures as well as numerical cases. |
+
+Bentley also offers an XML rules-file workflow that can calculate from corridor templates and associate the result with the corridor. Evaluate it separately if a team wants ORD-owned recalculation and has an approved rule file covering its design standard. Any claim of equivalence to VeriCivil needs acceptance fixtures for the specific criteria, lane transitions, and pivots. The rules-file workflow does not deliver VeriCivil’s report and DXF package. [ORD superelevation workflow][rules-workflow] · [Bentley rule-file editor][rules-editor]
+
+## MVP workflow and file handoff
+
+1. Run a VeriCivil key-in, then select the civil horizontal alignment and a saved design preset. Review alignment, station range, units, eligible curves, warnings, and expected lane mapping.
+2. Pass the actual ORD LandXML 1.2 export to the Python service for the first pilot. The existing overlay and geometry QA operations take the LandXML file as input. Record the native SDK snapshot alongside it to verify direct-read parity. A snapshot-based overlay and QA path would require a new adapter and separate validation. Generate the existing ORD CSV, overlay DXF, and optional calculation PDF in one job for eligible inputs. Include the original LandXML when requested and report each output’s status. [Bentley’s LandXML export][landxml] · [Current export service](../super_service.py) · [Geometry QA](../super_qa.py)
+3. Use ORD’s **Import Superelevation** as the reference DGN workflow. Create the target section and matching lane names first, verify the station bounds and equation setting, and import one section at a time. VeriCivil emits indexed region suffixes such as `R2`, so verify the target DGN uses **By Index** and confirm the imported stations at each equation. Bentley says a re-import overwrites lane values, including manual edits, and imported values do not update after changes to the alignment. The DXF overlay is graphics for review. The CSV import supplies the editable lane data inside ORD. [Import Superelevation][csv] · [Design File Station Settings][station-settings] · [VeriCivil ORD CSV mapping](../super_exports.py) · [Superelevation overview][superelevation-overview]
+4. When Bentley’s batch export is used, isolate the selection and regression-test the reference scope and output path. `GEOMETRY LANDXML EXPORT BatchProcessExport` supports a LandXML version and output prefix and can group multiple selected alignments in one XML per DGN. Verify the actual file and matching alignment before calculation. A custom serializer needs a separate schema and geometry validation step. [Bentley’s LandXML export key-in][landxml] · [LandXML converter overview][libraries]
+5. Add **Create in ORD** only after a separate prototype can write and read back results equal to the CSV baseline within agreed tolerances. Preview the sections, lanes, pivot rules, transition points, and any corridor association. Require a defined policy for conflicts with existing objects. [Transition creation API][transition-add] · [Readback example][transition-read] · [Corridor SDK sample][assign]
+
+Keep project presets explicit about the section feature definition, lane names and direction-relative side, lane width and offsets, normal crown, pivot behavior, section limits and gap/overlap rules, and optional corridor template point names. Reuse existing engineering validation and result provenance. The add-in should refresh the selected alignment before any write if the DGN or selection changed during calculation. [Bentley workspace guidance][workspace] · [ORD lane assignment workflow][assign-help] · [Current project format](../super_project.py)
+
+## Build and deployment
+
+- Record the full **About OpenRoads Designer** build from the actual pilot machine. For example, Bentley identifies 2025 Update 1 as **25.00.01.10**. Bentley directs developers to use the SDK matching their installed product version. The SDK is a separate deliverable. Bentley lists a BDN contract and both download roles as prerequisites for SDK downloads. [2025 Update 1 version][2025-update] · [Matching SDK download][sdk-download] · [SDK download access][sdk-access]
+- On the development workstation, install the matching SDK and use its developer shell to build and load Bentley’s unmodified sample. The 2025 guide lists a 64-bit Windows host, Visual Studio 2022 by default, and .NET Framework 4.8 or higher. The default 2025 SDK directory is `C:\Program Files\Bentley\OpenRoadsDesigner2025SDK`. ORD installs the runtime libraries. The SDK adds headers, samples, and reference documentation, including the LastMile Utilities WPF source. Bentley lists LastMile 2.2 for ORD 2024 through 2026 and documents its move to .NET Framework 4.8. Read the installed sample project for the exact target framework and assembly paths. [SDK prerequisites][sdk-prerequisites] · [SDK path][toolchain] · [SDK contents][sdk-install] · [LastMile Utilities][lastmile]
+- Keep the add-in in this repo so the engine and acceptance fixtures evolve together. Reference Bentley assemblies from the matching installation without copying them into source control or the distribution package. For managed deployment, test an IT-approved add-in location and the product’s `MS_ADDINPATH` and `MS_ADDIN_DEPENDENCYPATH` settings on a clean workstation. Confirm load policy, signing expectations, and SDK terms before external distribution. Bentley distinguishes BDN SELECT for in-house customization from BDN Commercial for customizations sold to others. VeriCivil’s MIT source license and the outstanding AASHTO data rights are separate considerations. [Managed assembly references][managed] · [Bentley add-in paths][addin-paths] · [BDN programs][bdn-programs] · [VeriCivil license](../LICENSE) · [AASHTO permission record](aashto-permission-request.md)
+- Package a pinned Windows Python runtime and dependency set for the worker. Python’s Windows embeddable distribution is one option, with application dependencies supplied alongside it. Accept a versioned JSON request and return a structured result with app/engine version, warnings, and export paths. Test timeouts, cancellation, diagnostics, and native dependencies such as `pyproj` on a clean pilot workstation. Keep DGN handles in ORD and exchange only data with the worker. [Python’s embeddable distribution][cpython] · [Current dependencies](../requirements-lock.txt) · [Current service contract](../super_service.py)
+
+## Decision gates
+
+1. **Prove the host.** Record target ORD build and workspace, confirm matching SDK access, load the Bentley sample, and run a read-only VeriCivil command. A standard installation check on the research machine found Bentley View 2026 and WebView2 Runtime, with no ORD or ORD SDK detected.
+2. **Prove input and output parity.** Use sanitized line/arc and spiral files, forward and backward station equations, supported unit variants, an alignment in a referenced DGN, and a known project fixture. Compare extracted geometry and stationing against ORD reports and exported LandXML, then compare results and files against standalone VeriCivil. Keep the export restrictions and review warnings in the results.
+3. **Prove the native writer.** Use a copied DGN with existing sections, lanes, feature definitions, and an optional corridor. Compare ordered transition points, cross slopes, pivots, and interpolated lane slopes against manual CSV import. Validate canceled, failed, repeated, and undoable writes, then save, reopen, and read back. Test corridor association separately using a real workspace template. [Bentley’s CSV workflow][csv] · [Transition readback][transition-read] · [Corridor assignment][assign-help]
+
+[managed]: https://bentleysystems.service-now.com/community?id=kb_article_view&sysparm_article=KB0012555
+[creator]: https://docs.bentley.com/LiveContent/web/OpenRoads%20Designer%20SDK-v2025/Help/en/topics/2935877/GUID-19D7E411-4086-4E29-91AC-7BCB46FE0AD6.html
+[transition-read]: https://docs.bentley.com/LiveContent/web/OpenRoads%20Designer%20SDK-v2025/Help/en/topics/2935877/GUID-18FBC1B0-AB75-49D9-83D5-F52D63D9E56B.html
+[transition-add]: https://docs.bentley.com/LiveContent/web/OpenRoads%20Designer%20SDK-v2026/Help/en/topics/SDKTopicsAPIRef/BentleyCifNETGeometryModelSDK/ce52746e-9b69-ec9a-572c-9ae83dcbe731.html
+[transition-create]: https://docs.bentley.com/LiveContent/web/OpenRoads%20Designer%20SDK-v2026/Help/en/topics/SDKTopicsAPIRef/BentleyCifNETGeometryModelSDK/8b884eaf-c99c-4ab5-edcb-6bf8a83a3a8d.html
+[transition-connect]: https://docs.bentley.com/LiveContent/web/OpenRoads%20Designer%20SDK%20Help-v1/en/GUID-CE52746E-9B69-EC9A-572C-9AE83DCBE731.html
+[transition-edit]: https://bentleysystems.service-now.com/community?id=kb_article_view&sysparm_article=KB0027369
+[assign]: https://docs.bentley.com/LiveContent/web/OpenRoads%20Designer%20SDK-v2025/Help/en/topics/2935877/GUID-A9A5F6AA-838E-4CD1-B9B3-EAF5AA5EC64F.html
+[assign-help]: https://docs.bentley.com/LiveContent/web/OpenRoads%20Designer-v2025/Help/en/topics/406410/GUID-BD766BF1-D6BA-4919-8A15-F7D5A4AC7321.html
+[python-preview]: https://docs.bentley.com/LiveContent/web/OpenRail%20Designer-v2026.0.1/Help/en/topics/1916139/GUID-A87E5282-8FF0-4565-8B2D-581A3D98D8C6.html
+[using-examples]: https://docs.bentley.com/LiveContent/web/OpenRoads%20Designer%20SDK-v2025/Help/en/topics/2935877/GUID-8A846359-5E0E-4894-9BCA-2835EFCEA3DB.html
+[libraries]: https://docs.bentley.com/LiveContent/web/OpenRoads%20Designer%20SDK-v2025/Help/en/topics/2935877/GUID-462D588F-E9DE-4EB2-802A-ADD13B8470CA.html
+[stationing]: https://docs.bentley.com/LiveContent/web/OpenRoads%20Designer%20SDK-v2025/Help/en/topics/2935877/GUID-2DE7FC67-4539-4426-9BF0-92070A233B0F.html
+[station-api]: https://docs.bentley.com/LiveContent/web/OpenRoads%20Designer%20SDK-v2026/Help/en/topics/SDKTopicsAPIRef/BentleyCifNETLinearGeometry/afc68cd9-dcf2-4e5e-6230-30ed5a49bb20.html
+[workspace]: https://bentleysystems.service-now.com/community?id=kb_article_view&sysparm_article=KB0018593
+[landxml]: https://docs.bentley.com/LiveContent/web/OpenRoads%20Designer-v2025.1/Help/en/topics/405971/GUID-2594492C-C48C-4BF7-836A-E5D282D3A79A.html
+[csv]: https://docs.bentley.com/LiveContent/web/OpenRoads%20Designer-v2025/Help/en/topics/406410/GUID-5C45C2FB-5ECB-4F8C-BC22-B709C8BFFE6D.html
+[superelevation-overview]: https://docs.bentley.com/LiveContent/web/OpenRoads%20Designer-v2025/Help/en/topics/406410/GUID-936E5EBD-A463-A08F-5A17-915D6CE78317.html
+[webview]: https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution
+[sdk-scope]: https://docs.bentley.com/LiveContent/web/OpenRoads%20Designer%20SDK-v2025/Help/en/topics/2935877/GUID-BF286461-2518-4252-838B-917E7B5E8D81.html
+[rules-workflow]: https://docs.bentley.com/LiveContent/web/OpenRoads%20Designer-v2025/Help/en/topics/406410/GUID-243F2429-811D-2681-F8AE-EE9686C16444.html
+[rules-editor]: https://docs.bentley.com/LiveContent/web/OpenRoads%20Designer-v2025/Help/en/topics/406410/GUID-D04BC5DD-E6E4-4416-87B3-A9B2CE0E5064.html
+[2025-update]: https://prd-aws-docs.bentley.com/LiveContent/web/OpenRoads%20Designer-v2025.1/Help/en/topics/1521002/GUID-7F6E6E17-84CC-4B4A-9CD0-BBCF9D0925B3.html
+[sdk-download]: https://bentleysystems.service-now.com/community?id=kb_article_view&sysparm_article=KB0012542
+[sdk-access]: https://bentleysystems.service-now.com/community?id=kb_article_view&sysparm_article=KB0018646
+[sdk-prerequisites]: https://docs.bentley.com/LiveContent/web/OpenRoads%20Designer%20SDK-v2025/Help/en/topics/2935877/GUID-DBC68580-FA80-42D4-B34A-47611CA0E081.html
+[toolchain]: https://docs.bentley.com/LiveContent/web/OpenRoads%20Designer%20SDK-v2025/Help/en/topics/2935877/GUID-F9989C0B-101B-4DEB-93BC-D4C9F12300A9.html
+[sdk-install]: https://docs.bentley.com/LiveContent/web/OpenRoads%20Designer%20SDK-v2025/Help/en/topics/2935877/GUID-FD0E7B04-66C7-4576-8CB7-95E8CABDB8A8.html
+[lastmile]: https://bentleysystems.service-now.com/community?id=kb_article_view&sysparm_article=KB0018872
+[addin-paths]: https://docs.bentley.com/LiveContent/web/MicroStation%20Help-v25/en/GUID-E40DF04A-3E93-787E-240F-C34D42AB8C91.html
+[cpython]: https://docs.python.org/3.12/using/windows.html#windows-embeddable
+[station-settings]: https://docs.bentley.com/LiveContent/web/OpenRoads%20Designer-v2026.0.0/Help/en/topics/243631/GUID-5399D248-F7BD-EF40-AFF9-3F5706F32879.html
+[bdn-programs]: https://bentleysystems.service-now.com/community?id=kb_article_view&sysparm_article=KB0012404

@@ -363,6 +363,11 @@ original.start().then(async (window) => {
     field.dispatchEvent(new Event(field.tagName === 'SELECT' ? 'change' : 'input',{bubbles:true}));
   }; undefined`);
   const setReverseField = (name, value) => window.webContents.executeJavaScript(`window.setReverseField(${JSON.stringify(name)},${JSON.stringify(value)})`);
+  const circularPlacement = () => window.webContents.executeJavaScript(
+    "Array.from(document.querySelectorAll('.inputs-panel label')).find(label => label.querySelector('span')?.textContent === 'Circular placement basis')?.querySelector('input, select')?.value");
+  const lockValue = label => window.webContents.executeJavaScript(
+    "Array.from(document.querySelectorAll('.inputs-panel label')).find(label => label.querySelector('span')?.textContent === "
+      + JSON.stringify(label) + ")?.querySelector('input[readonly]')?.value");
   const waitReverse = async () => {
     for (let attempt=0; attempt<200; attempt++) {
       const state = await window.webContents.executeJavaScript(`({value:document.querySelector('.results-panel .metric-grid strong')?.textContent,error:document.querySelector('.notice.error')?.textContent})`);
@@ -381,6 +386,13 @@ original.start().then(async (window) => {
     if (profile.startsWith('aashto')) {
       await setReverseField('Circular placement basis','runoff_runout');
       await setReverseField('Total transition on tangent (%)','50');
+    }
+    if (profile === 'aashto') {
+      assert.equal(await circularPlacement(), 'runoff_runout');
+    } else {
+      assert.equal(await lockValue('Circular placement basis'), profile === 'mdot' ? 'Runoff only (Lr)' : 'Runoff + runout (Lr + Lt)');
+      assert.equal(await lockValue(profile === 'mdot' ? 'Runoff on tangent (%)' : 'Total transition on tangent (%)'),
+        profile === 'mdot' ? '70' : '50');
     }
     const demand = await waitReverse();
     const expected = JSON.parse(execFileSync(python,['-c','import json,super_reverse,sys; print(json.dumps(super_reverse.required_reverse_tangent({"criteria_profile":sys.argv[1],"speed":65,"runoff_tangent_percent":50,"circular_placement_basis":"runoff_runout"},4000,3000)))',profileId],{cwd:root,encoding:'utf8'}));
@@ -443,6 +455,7 @@ original.start().then(async (window) => {
     "document.querySelector('.inputs-panel select option[value=lengths]').textContent"), 'Transition Lengths');
   assert.equal(await window.webContents.executeJavaScript(
     "document.querySelector('.results-panel h2').textContent"), 'Transition Lengths');
+  assert.equal(await lockValue('Runoff on tangent (%)'), '70');
   await setReverseField('Design speed', '65');
   await setReverseField('Curve radius (ft)', '4000');
   assert.match(await radiusResult('After PT (ft)'), /Normal crown\s+149\.80\s+149\.80/);
@@ -457,6 +470,7 @@ original.start().then(async (window) => {
   console.log('PASS: MDOT circular lengths use the published value and label the lane count for each rotation axis.');
   await setReverseField('Governing standard', await profileOption('tdot'));
   await setReverseField('Manual calculation', 'lengths');
+  assert.equal(await lockValue('Total transition on tangent (%)'), '50');
   await setReverseField('Design speed', '60');
   await setReverseField('Curve radius (ft)', '5420');
   await setReverseField('Total roadway lanes (both directions)', '2');
