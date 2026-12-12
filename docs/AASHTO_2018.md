@@ -59,7 +59,7 @@ The current conservative one-way gradient policy remains unchanged: no Table 3-1
 
 For circular curves, an explicit project placement percentage is required. The default **Runoff only (Lr)** basis places entry runoff from PC − pLr to PC + (1 − p)Lr, with runout adjacent to the tangent end. The optional **Runoff + runout (Lr + Lt)** basis places the entire entry transition from PC − p(Lr + Lt) to PC + (1 − p)(Lr + Lt). Exit placement is mirrored about PT. This total-length basis is a project placement choice, not an automatic change of agency criteria. Percentages do not change calculated runoff/runout lengths or geometry. With zero runout, both bases give the same placement. Saved projects and PDF/source labels retain the basis. Entirely-on-tangent/curve selections trigger review; Equation 3-25 uses the actual attained bank, and overlapping transitions may block calculation. Imported tangent availability and alignment limits are checked.
 
-Existing MDOT 70/30 **runoff** placement and TDOT 50/50 **total runout + runoff** placement remain their defaults. Their optional project override uses a runoff percentage and records the departure. A TDOT default is never relabeled as 50/50 runoff. MDOT reverse-pair coordination cannot silently overwrite a custom placement or an AASHTO transition.
+MDOT uses its governing 70/30 runoff placement. TDOT uses 50/50 placement of total runoff plus runout. Both DOT settings are read-only. Recompute saved curves with historical placement overrides to use the governing criterion.
 
 For established spirals, PC/PT inputs become SC/CS. Full super is fixed at SC and CS and maintained on the entire circular arc. Unequal spiral lengths are checked independently:
 

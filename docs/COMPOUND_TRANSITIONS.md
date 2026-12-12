@@ -12,7 +12,7 @@ For 3% → 5%, with the sharper arc's reference runoff of 200 ft, the compound t
 
 A favorable single-slope ramp's recorded runoff already starts at its initial bank. Its actual rate is `(e_control - e_initial) / Lr_control`; reducing it again using `e_control / Lr_control` would incorrectly increase the rate. Compound transitions retain that actual rate. An adverse initial section or a genuinely crowned normal-crown arc is not treated as an already banked plane.
 
-Custom runoff percentages apply to the reduced length. MDOT retains its default 70/30 runoff placement. TDOT's default places half of the *total* runoff plus runout on each side of the boundary; the existing runoff proportion is `(Lr - Lt) / (2 Lr)`, not an assumed 50/50 runoff split. Its explicit project override uses the entered runoff percentage.
+AASHTO project runoff percentages apply to the reduced length. MDOT uses its governing 70/30 runoff placement. TDOT places half of the *total* runoff plus runout on each side of the boundary, yielding a runoff proportion of `(Lr - Lt) / (2 Lr)`.
 
 Equal-bank arcs hold their bank at the junction. Chains are supported provided each arc can attain its design bank between adjacent transitions. A chain whose reduced transitions overlap is rejected with the affected curve identified; the engine does not stretch lengths, increase rates, or move geometry to make it fit. Curves must share their criteria, cross section, and rotation axis. A real intervening tangent, opposite-direction arcs, and compound spirals retain their existing behavior.
 

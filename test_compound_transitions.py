@@ -49,7 +49,8 @@ class CompoundTransitionTests(unittest.TestCase):
                             curves = super_batch.coordinate_compound_curve_transitions(original)
                             self.assertEqual(original, unchanged)
                             plan = curves[0]["results"]["compound_curve_transitions"]["exit"]
-                            before = placement / 100 if rates[1] > rates[0] else 1 - placement / 100
+                            tangent_fraction = 0.7 if profile.startswith("mdot") else 0.25 if profile.startswith("tdot") else placement / 100
+                            before = tangent_fraction if rates[1] > rates[0] else 1 - tangent_fraction
                             self.assertAlmostEqual(plan["length_ft"], 80)
                             self.assertAlmostEqual(plan["start_ft"], 2000 - before * 80)
                             self.assertAlmostEqual(plan["end_ft"], 2000 + (1 - before) * 80)
