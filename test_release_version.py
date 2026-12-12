@@ -3,7 +3,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from scripts.classify_release_changes import changed_paths, requires_release
+from scripts.classify_release_changes import changed_paths, documentation_only, requires_release
 from scripts.validate_release_version import parse_version, release_tags
 
 
@@ -25,6 +25,15 @@ class ReleaseVersionTests(unittest.TestCase):
 
     def test_documentation_changes_do_not_require_release(self):
         self.assertFalse(requires_release(["README.md", "AGENTS.md", "docs/guide.rst", "LICENSE"]))
+
+    def test_only_documentation_can_skip_full_ci(self):
+        docs = ["README.md", "docs/guide.RST", "LICENSE", "LICENSE.txt"]
+        self.assertTrue(documentation_only(docs))
+        self.assertFalse(documentation_only([]))
+        for other_path in ["Super.py", "docs/criteria.json", ".github/workflows/web.yml",
+                           ".codex/hooks.json", ".agents/skills/example/scripts/check.py"]:
+            with self.subTest(path=other_path):
+                self.assertFalse(documentation_only(docs + [other_path]))
 
     def test_codex_and_agent_skill_changes_do_not_require_release(self):
         for path in [".codex/hooks.json", ".codex/config.toml",
@@ -61,7 +70,10 @@ class ReleaseVersionTests(unittest.TestCase):
             git("add", ".")
             git("commit", "-m", "Docs")
             docs = git("rev-parse", "HEAD")
-            self.assertFalse(requires_release(changed_paths(base, docs, merge_base=True, cwd=directory)))
+            for merge_base in [False, True]:
+                paths = changed_paths(base, docs, merge_base=merge_base, cwd=directory)
+                self.assertFalse(requires_release(paths))
+                self.assertTrue(documentation_only(paths))
             for destination in ["app.md", ".codex/app.py", ".agents/skills/example/app.py"]:
                 with self.subTest(destination=destination):
                     target = Path(directory) / destination
@@ -75,6 +87,7 @@ class ReleaseVersionTests(unittest.TestCase):
                         self.assertIn("app.py", paths)
                         self.assertIn(destination, paths)
                         self.assertTrue(requires_release(paths))
+                        self.assertFalse(documentation_only(paths))
             self.assertTrue(requires_release(changed_paths("0" * 40, base, cwd=directory)))
 
 

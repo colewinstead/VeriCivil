@@ -11,7 +11,13 @@ permissions:
   contents: read
 
 jobs:
+  change-scope:
+    if: github.event_name != 'workflow_dispatch'
+    uses: ./.github/workflows/documentation-scope.yml
+
   test-and-build:
+    needs: change-scope
+    if: ${{ always() && (needs.change-scope.result != 'success' || needs.change-scope.outputs.documentation-only != 'true') }}
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
