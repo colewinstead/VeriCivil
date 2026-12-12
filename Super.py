@@ -1869,6 +1869,7 @@ def section_transition_presentation(section: dict | None) -> dict | None:
         return section
     note = str(section.get("note", "")).split(" Cross-slope sign:", 1)[0]
     return {**section, "target_slope_label": f"{-float(section['target_signed_slope']) * 100:+g}%",
+            "slope_sign_note": "Positive drains left and negative drains right, looking up-station.",
             "note": note + " Cross-slope sign: + drains toward left; - drains toward right, looking ahead along increasing alignment station."}
 
 

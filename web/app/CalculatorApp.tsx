@@ -565,14 +565,19 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [calculationKey, calculationRequest, runtime, call, entitlement, lengthCheckMode, reverseTangentMode, adviceMode, compoundPreviewPending, selectedInputsMode]);
 
+  const recordedDirection = calculation?.results?.curve_direction;
+  const calculatedMeta = useMemo(() => ({
+    ...meta, curve_direction: recordedDirection || meta.curve_direction,
+  }), [meta, recordedDirection]);
+
   const diagramCurves = useMemo(() => {
-    if (!curves.length) return calculation?.results ? [{ results: calculation.results, meta }] : [];
+    if (!curves.length) return calculation?.results ? [{ results: calculation.results, meta: calculatedMeta }] : [];
     // A saved corridor curve may include reverse-curve coordination metadata.
     // Keep that authoritative curve set on the corridor diagram until the user
     // explicitly updates it; the debounced single-curve calculation is an
     // uncoordinated preview and must not replace the saved profile after render.
     return curves;
-  }, [curves, calculation?.results, meta]);
+  }, [curves, calculation?.results, calculatedMeta]);
 
   const stationInspection = useMemo(() => createStationInspection(async ({ station, curveIndex }) => {
     const curve = diagramCurves[curveIndex];
@@ -693,7 +698,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
     }
   };
 
-  const curveObject = () => !adviceMode && calculation ? { results: calculation.results, meta, notes: inputs.curve_notes || "" } : null;
+  const curveObject = () => !adviceMode && calculation ? { results: calculation.results, meta: calculatedMeta, notes: inputs.curve_notes || "" } : null;
 
   const selectAlignment = async (alignmentIndex: number) => {
     if (!landxml) return;
@@ -902,7 +907,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
     excluded_landxml_curve_indexes: excludedCurveIndexes,
     reverse_curve_pairs: reverseCurvePairs,
     last_results: calculation?.results || null,
-    last_meta: meta,
+    last_meta: calculatedMeta,
     landxml_source: landxml?.source || null,
   });
 
@@ -1043,7 +1048,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
   const performLookup = async () => {
     if (!calculation?.results) return setError("Run a calculation first.");
     const result = await run("Looking up", () => call("lookup", {
-      results: calculation.results, direction: inputs.curve_direction, station: lookupStation, slope: lookupSlope,
+      results: calculation.results, direction: calculatedMeta.curve_direction, station: lookupStation, slope: lookupSlope,
     }));
     if (result) setLookupResult(result);
   };
@@ -1468,7 +1473,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
             {(result.warnings || []).length > 0 && <div className="result-warning"><strong>Engineering review</strong><ul>{result.warnings.map((warning: string, index: number) => <li key={index}>{warning}</li>)}</ul></div>}
             <SuperelevationAnalysis corridor={corridorDiagram} plan={planView} activeCurveIndex={selectedCurve} qa={reviewQa} inspector={diagramInspector} inspectionPending={inspectionPending} inspectionError={inspectionError} highlights={qaHighlights} onChartStation={inspectDiagramStation} onFinding={openQaFinding} />
             <div className="result-tabs"><h3>Lane events</h3><label className="check"><input type="checkbox" checked={inputs.station_format} onChange={(e) => update("station_format", e.target.checked)} /> Station labels</label></div>
-            {calculation?.section_lanes?.length > 0 && <p className="helper">Slope signs follow the recorded lane side, outward from alignment. Left/right edge heights are relative to the fixed pivot.</p>}<div className="lane-tables">{(calculation?.section_lanes?.length ? calculation.section_lanes.map((lane:Dict)=>({name:lane.lane_name,rows:lane.events})) : ["left","right"].map(lane=>({name:`${lane} lane`,rows:lanes[lane] || []}))).map((lane:Dict) => <div key={lane.name}><h4>{lane.name}</h4><table><thead><tr><th>Point</th><th>Station</th><th>Slope</th>{calculation?.section_lanes?.length > 0 && <><th>Left edge (ft)</th><th>Right edge (ft)</th></>}</tr></thead><tbody>{lane.rows.map((row: Dict, index: number) => <tr key={index}><td>{row.label}</td><td>{row.station}</td><td className={String(row.slope_label).startsWith("+") ? "positive" : ""}>{row.slope_label}</td>{row.left_elevation_ft !== undefined && <><td>{Number(row.left_elevation_ft).toFixed(4)}</td><td>{Number(row.right_elevation_ft).toFixed(4)}</td></>}</tr>)}</tbody></table></div>)}</div>
+            {calculation?.lane_slope_sign_note && <p className="helper">{calculation.lane_slope_sign_note}{calculation.section_lanes?.length > 0 && " Edge heights are relative to the fixed pivot."}</p>}<div className="lane-tables">{(calculation?.section_lanes?.length ? calculation.section_lanes.map((lane:Dict)=>({name:lane.lane_name,side:lane.carriageway ? null : lane.side,rows:lane.events})) : ["left","right"].map(lane=>({name:`${lane} lane`,rows:lanes[lane] || []}))).map((lane:Dict) => <div key={lane.name}><h4>{lane.name}{lane.side && <small> ({lane.side} side)</small>}</h4><table><thead><tr><th>Point</th><th>Station</th><th>Slope</th>{calculation?.section_lanes?.length > 0 && <><th>Left edge (ft)</th><th>Right edge (ft)</th></>}</tr></thead><tbody>{lane.rows.map((row: Dict, index: number) => <tr key={index}><td>{row.label}</td><td>{row.station}</td><td className={String(row.slope_label).startsWith("+") ? "positive" : ""}>{row.slope_label}</td>{row.left_elevation_ft !== undefined && <><td>{Number(row.left_elevation_ft).toFixed(4)}</td><td>{Number(row.right_elevation_ft).toFixed(4)}</td></>}</tr>)}</tbody></table></div>)}</div>
             <div className="lookup"><h3>Engineering lookup</h3><div><input aria-label="Lookup station" placeholder="Station" value={lookupStation} onChange={(e) => setLookupStation(e.target.value)} /><input aria-label="Lookup superelevation" placeholder="Super (2%, 2, or 0.02)" value={lookupSlope} onChange={(e) => setLookupSlope(e.target.value)} /><button onClick={performLookup}>Lookup</button></div>{lookupResult && <div className="lookup-output">
               {lookupResult.station && <section className="lookup-card"><div className="lookup-heading"><span>Station</span><strong>{lookupResult.station.label}</strong></div><div className="lookup-lanes">{Object.entries(lookupResult.station.slopes).map(([lane,slope]) => <article key={lane}><span>{lane}</span><strong>{(slope as Dict).label}</strong><small>{(slope as Dict).decimal} ft/ft</small>{lookupResult.station.edge_elevations?.[lane] && <small>Relative edges: left {Number(lookupResult.station.edge_elevations[lane].left_elevation_ft).toFixed(4)} ft; right {Number(lookupResult.station.edge_elevations[lane].right_elevation_ft).toFixed(4)} ft</small>}</article>)}</div></section>}
               {lookupResult.slope && <section className="lookup-card"><div className="lookup-heading"><span>Slope target</span><strong>{lookupResult.slope.label}</strong><small>{lookupResult.slope.decimal} ft/ft</small></div><div className="lookup-match-grid">{Object.keys(lookupResult.lanes).map((lane) => <article className="lookup-matches" key={lane}><h4>{lane}</h4>{(lookupResult.lanes[lane] || []).length ? <ul>{lookupResult.lanes[lane].map((match: Dict, index: number) => <li key={index}><span>{match.label}</span><strong>{match.is_range ? `${match.start} – ${match.end}` : match.start}</strong>{match.nearest && <em>Nearest</em>}</li>)}</ul> : <p>No matching station</p>}</article>)}</div></section>}

@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
+import super_exports
 import super_project
 import super_service
 import super_landxml
@@ -59,6 +60,32 @@ class WebServiceTests(unittest.TestCase):
             response["results"]["calculation_metadata"]["engine_version"],
             super_service.CALCULATION_ENGINE_VERSION,
         )
+
+    def test_recorded_curve_direction_controls_lookup_and_export(self):
+        for profile in ("mdot", "tdot"):
+            for direction, draft_direction in (("right", "left"), ("left", "right")):
+                with self.subTest(profile=profile, direction=direction):
+                    values = {**self.inputs(), "criteria_profile": profile, "curve_direction": direction,
+                              "speed": "50", "radius": "2280", "pt": "30+00"}
+                    results = super_service.calculate_curve(values)["results"]
+                    saved = super_service.project_save({
+                        "last_results": results, "last_meta": {"curve_direction": direction},
+                        "vars": {"curve_direction": draft_direction},
+                    })
+                    results = super_service.project_load(saved)["project"]["last_results"]
+                    station = str(results["full_super_ft"])
+                    looked_up = super_service.lookup(results, draft_direction, station)["station"]["slopes"]
+                    inspected = super_service.diagram_lookup(results, draft_direction, float(station))["lanes"]
+                    exported = super_exports.build_normalized_rows([{
+                        "results": results, "meta": {"curve_direction": draft_direction},
+                    }])
+                    for side in ("left", "right"):
+                        expected = results["e"] * 100 * (-1 if side == direction else 1)
+                        self.assertAlmostEqual(looked_up[side]["percent"], expected)
+                        self.assertAlmostEqual(inspected[side]["slope_pct"], expected)
+                        row = next(row for row in exported if row["side"] == side and row["event_type"] == "Full super")
+                        self.assertAlmostEqual(row["ord_slope_percent"], expected)
+                        self.assertEqual(row["curve_direction"], direction)
 
     def test_landxml_is_embedded_with_integrity_hash(self):
         content = FIXTURE.read_text(encoding="utf-8")
