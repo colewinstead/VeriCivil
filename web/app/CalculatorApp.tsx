@@ -1129,6 +1129,8 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
   const profileOptions = manifest?.options?.profiles?.[activeProfileId] || {};
   const isTdot = activeProfileId.startsWith("tdot");
   const isAashto = activeProfileId.startsWith("aashto");
+  const countFromAxis = !isTdot && inputs.facility === "outside edge" && inputs.area !== "local";
+  const laneAdjustment = (lengthCheckResult || reverseTangentResult?.curves?.[0] || result)?.lane_adjustment;
   const speedOptions = isTdot && inputs.area === "urban"
     ? (profileOptions.urban_speed || profileOptions.speed || [])
     : (profileOptions.speed || manifest?.options?.speed || []);
@@ -1402,7 +1404,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
             </>}
             {!isAashto && <label className="field"><span>{isTdot ? "Roadway layout" : "Facility / rotation"}</span><select value={inputs.facility} disabled={!isTdot && inputs.area === "local"} onChange={(e) => update("facility", e.target.value)}>{(profileOptions.facility || manifest?.options?.facility || []).map((value: string) => <option value={value} key={value}>{value.replace(/\b\w/g, (letter) => letter.toUpperCase())}</option>)}</select></label>}
             <label className="field"><span>Area type</span><select value={inputs.area} onChange={(e) => { const area = e.target.value; updateInputs({ area, speed: isTdot && area === "urban" && Number(inputs.speed) > 60 ? "" : inputs.speed }); }}>{(profileOptions.area || manifest?.options?.area || []).map((value: string) => <option value={value} key={value}>{value.replace(/\b\w/g, (letter) => letter.toUpperCase())}</option>)}</select></label>
-            {!activeProfileId.startsWith("aashto") && <>{input("lane_width", "Lane width (ft)", false, "number")}{input("lanes_rotated", "Lanes rotated", false, "number")}</>}
+            {!activeProfileId.startsWith("aashto") && <>{input("lane_width", "Lane width (ft)", false, "number")}{input("lanes_rotated", countFromAxis ? "Lane widths from rotation axis to pavement edge" : "Total roadway lanes (both directions)", false, "number")}</>}
             {activeProfileId.startsWith("aashto") && <>
               <label className="field"><span>Maximum superelevation</span><select value={inputs.max_superelevation} onChange={e=>update("max_superelevation",e.target.value)}>{profileOptions.max_superelevation?.map((v:number)=><option value={v} key={v}>{v}%</option>)}</select></label>
               <label className="field"><span>Roadway</span><select value={inputs.roadway} onChange={e=>changeRoadway(e.target.value)}><option value="two_way">Two-way undivided</option><option value="one_way">One-way / ramp</option><option value="divided_case_ii">Divided roadway — Case II</option></select></label>
@@ -1440,6 +1442,12 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
           {...split.dividerProps} />}
         <section className="panel results-panel">
           <div className="panel-heading"><div><p className="step">03</p><h2>{reverseTangentMode ? "Required reverse-curve tangent" : lengthCheckMode ? "Transition Lengths" : "Results"}</h2></div>{(result || lengthCheckResult || reverseTangentResult) && <span className="criteria-tag">{criteria.governing_authority || "Criteria"} sources recorded</span>}</div>
+          {!isAashto && laneAdjustment && <p className="helper">
+            {laneAdjustment.widths_rotated} lanes rotated
+            {laneAdjustment.runoff_column && <> · Runoff column {laneAdjustment.runoff_column}
+              {laneAdjustment.runoff_multiplier !== 1 && <> × {laneAdjustment.runoff_multiplier}</>}</>}
+            {laneAdjustment.runoff_factor != null && <> · Runoff factor {laneAdjustment.runoff_factor}</>}
+          </p>}
           {findingRadii ? <ReverseRadiusResults key={calculationKey}
             result={reverseTangentResult?.result_type === "reverse_radius_search" ? reverseTangentResult as RadiusResult : null}
             onSelect={radii => call("suggest_reverse_radii", reverseRadiusRequest(inputs, radii))} />
