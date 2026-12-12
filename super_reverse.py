@@ -29,7 +29,7 @@ def _positive(raw, label):
 
 
 def _reject_overrides(values):
-    if any(values.get(key) not in (None, "") for key in OVERRIDES) or values.get("override_standard_placement") not in (None, "", False):
+    if any(values.get(key) not in (None, "") for key in OVERRIDES):
         raise ValueError("Required reverse tangent uses automatic rates and lengths; manual overrides are not supported.")
 
 

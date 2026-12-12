@@ -11,8 +11,20 @@ from aashto_criteria import PROFILE_ID as AASHTO_PROFILE_ID
 
 MDOT_PROFILE_ID = "mdot-rdsd-2026-04-22"
 
+MDOT_CIRCULAR_PLACEMENT = {
+    "basis": "runoff",
+    "tangent_percent": 70,
+    "source": "MDOT Roadway Design Manual §3-4.02.04, Figure 3-4-A",
+}
+TDOT_CIRCULAR_PLACEMENT = {
+    "basis": "runoff_runout",
+    "tangent_percent": 50,
+    "source": "TDOT standard drawings RD11-SE-2 and RD11-SE-2A",
+}
+
 _MDOT_CRITERIA_METADATA = {
     "profile_id": MDOT_PROFILE_ID,
+    "circular_placement": MDOT_CIRCULAR_PLACEMENT,
     "profile_name": "MDOT superelevation criteria",
     "revision": "2020 manual / standard drawings compilation revised 2026-04-22",
     "source_status": (
@@ -104,6 +116,7 @@ _TDOT_TYPICAL_SECTION_SHEETS = [
 
 _TDOT_CRITERIA_METADATA = {
     "profile_id": TDOT_PROFILE_ID,
+    "circular_placement": TDOT_CIRCULAR_PLACEMENT,
     "profile_name": "TDOT RD11 superelevation criteria",
     "revision": "Roadway Design Guidelines revised 2026-04-30 / RD11 drawings issue 2019-01-01",
     "source_status": (
@@ -226,6 +239,7 @@ def criteria_profiles() -> list[dict[str, Any]]:
             "profile_name": metadata["profile_name"],
             "governing_authority": metadata["governing_authority"],
             "revision": metadata["revision"],
+            "circular_placement": deepcopy(metadata.get("circular_placement")),
         }
         for profile_id, metadata in _PROFILE_METADATA.items()
     ]

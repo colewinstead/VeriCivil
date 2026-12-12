@@ -1127,6 +1127,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
   const activeProfileId = inputs.criteria_profile || "mdot-rdsd-2026-04-22";
   const activeProfile = manifest?.criteria_profiles?.find((profile: Dict) => profile.profile_id === activeProfileId);
   const profileOptions = manifest?.options?.profiles?.[activeProfileId] || {};
+  const dotCircularPlacement = activeProfile?.circular_placement;
   const isTdot = activeProfileId.startsWith("tdot");
   const isAashto = activeProfileId.startsWith("aashto");
   const speedOptions = isTdot && inputs.area === "urban"
@@ -1419,8 +1420,17 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
               </>}
               {isCaseII && <CaseIIInputs value={inputs.case_ii} settings={inputs} result={result} onChange={changes => updateInputs({case_ii: changes})} onSettingsChange={updateInputs} speeds={speedOptions} spiral={inputs.alignment_type === "spiral"} lengthsOnly={lengthCheckMode} reverseTangent={reverseTangentMode} />}
             </>}
-            {!adviceMode && !spiralMode && !isAashto && <label className="check full"><input type="checkbox" checked={inputs.override_standard_placement} onChange={e=>update("override_standard_placement",e.target.checked)}/>Override standard circular transition placement</label>}
-            {!isCaseII && (!spiralMode && (lengthCheckMode || isAashto || !adviceMode && inputs.override_standard_placement)) && <>
+            {!spiralMode && dotCircularPlacement && <>
+              <label className="field"><span>Circular placement basis</span>
+                <input readOnly value={dotCircularPlacement.basis === "runoff" ? "Runoff only (Lr)" : "Runoff + runout (Lr + Lt)"} />
+                <small>Set by {dotCircularPlacement.source}</small>
+              </label>
+              <label className="field"><span>{dotCircularPlacement.basis === "runoff" ? "Runoff" : "Total transition"} on tangent (%)</span>
+                <input readOnly value={dotCircularPlacement.tangent_percent} />
+                <small>{dotCircularPlacement.basis === "runoff" ? "Approximate split. Tangent runout is beyond the runoff." : "The total transition is split evenly around PC/PT."}</small>
+              </label>
+            </>}
+            {isAashto && !isCaseII && !spiralMode && <>
               <label className="field"><span>Circular placement basis</span><select value={inputs.circular_placement_basis} onChange={e=>update("circular_placement_basis",e.target.value)}><option value="runoff">Runoff only (Lr)</option><option value="runoff_runout">Runoff + runout (Lr + Lt)</option></select><small>{inputs.circular_placement_basis === "runoff_runout" ? "Split the entire transition around PC/PT." : "Split runoff around PC/PT; runout sits beyond its tangent end."} With zero runout, both choices give the same placement.</small></label>
               <label className="field"><span>{inputs.circular_placement_basis === "runoff_runout" ? "Total transition" : "Runoff"} on tangent (%) <b>*</b></span><input type="number" min="0" max="100" value={inputs.runoff_tangent_percent} onChange={e=>update("runoff_tangent_percent",e.target.value)}/><small>{inputs.runoff_tangent_percent !== "" ? `${100-Number(inputs.runoff_tangent_percent)}% on curve` : "Explicit project input required"}. Bank and available-length checks still apply.</small></label>
             </>}
