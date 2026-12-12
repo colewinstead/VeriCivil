@@ -1,0 +1,37 @@
+name: Documentation Scope
+
+on:
+  workflow_call:
+    outputs:
+      documentation-only:
+        description: Whether the change contains only documentation files
+        value: ${{ jobs.classify.outputs.documentation-only }}
+
+permissions:
+  contents: read
+
+jobs:
+  classify:
+    runs-on: ubuntu-latest
+    outputs:
+      documentation-only: ${{ steps.scope.outputs.documentation-only }}
+    steps:
+      - name: Check out comparison history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Classify documentation changes
+        id: scope
+        env:
+          CHANGE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          CHANGE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+        shell: bash
+        run: |
+          ARGS=(--base "$CHANGE_BASE" --head "$CHANGE_HEAD" --documentation-only)
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            ARGS+=(--merge-base)
+          fi
+          DOCS_ONLY=$(python3 scripts/classify_release_changes.py "${ARGS[@]}")
+          echo "documentation-only=$DOCS_ONLY" >> "$GITHUB_OUTPUT"
