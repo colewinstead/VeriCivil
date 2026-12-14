@@ -76,22 +76,11 @@ The first browser visit downloads the Python runtime and required packages. Calc
 
 ### Desktop development
 
-After installing the web dependencies, download Electron and launch the desktop workspace:
+Use the Electron preview to test UI changes in a temporary Windows app window. The preview opens with the installed Electron runtime, loads bundled files directly from `desktop/app/`, and runs calculations locally. Close the window before rebuilding.
 
-```sh
-node web/node_modules/electron/install.js
-npm --prefix web run desktop:dev
-```
+#### Prepare and open the preview
 
-This builds and opens the native window. It does not watch for edits; close the app and rerun after changes. The first build needs internet access to bundle the offline runtime.
-
-See the [desktop guide](desktop/README.md) for packaging, installers, the neutral **Superelevation Calculator** edition, local recovery, and updates. Desktop releases focus on unsigned Windows x64 installers and portable previews. Code signing work and Mac desktop builds are paused. Windows installers support user-approved updates; portable builds require manual replacement. Check the [download page](https://vericivil.com/downloads) and [code signing policy](https://vericivil.com/code-signing) for distribution status.
-
-### Build the offline Windows app
-
-The Windows x64 portable build bundles Electron, Python, and the packages for calculations and exports. It runs from an extracted folder without internet access, a web server, or an account. Build it once on a connected Windows x64 computer, then copy the ZIP to the offline computer.
-
-From the repository root in PowerShell with Python 3.11+ and Node.js 24:
+From the repository root in PowerShell with Python 3.11+ and Node.js 24, run this with internet access to install the dependencies and open the preview. Node uses the Windows certificate store during setup.
 
 ```powershell
 $previousNodeOptions = $env:NODE_OPTIONS
@@ -99,20 +88,20 @@ try {
     $env:NODE_OPTIONS = ("$previousNodeOptions --use-system-ca").Trim()
     npm --prefix web ci --ignore-scripts
     if ($LASTEXITCODE -ne 0) { throw "Web dependency install failed." }
-    npm --prefix web run desktop:package:windows
-    if ($LASTEXITCODE -ne 0) { throw "Windows portable build failed." }
+    node web/node_modules/electron/install.js
+    if ($LASTEXITCODE -ne 0) { throw "Electron download failed." }
+    npm --prefix web run desktop:dev
+    if ($LASTEXITCODE -ne 0) { throw "Desktop preview failed." }
 } finally {
     $env:NODE_OPTIONS = $previousNodeOptions
 }
-
-python scripts/package_electron_release.py --platform win32 --arch x64
 ```
 
-The Node option uses the Windows certificate store for the build downloads. The ZIP and its SHA-256 file are in `desktop/release-assets/`. Extract the entire ZIP and open the EXE inside. Portable builds use manual updates.
+To reopen the prepared preview without rebuilding, run `node web/desktop/run.mjs`.
 
 #### Rebuild the desktop interface while disconnected
 
-On a prepared Windows checkout, keep `web/node_modules/` with the pinned Electron executable and the staged `desktop/app/` directory. For interface-only edits with the same dependency versions, close the app and run:
+Keep `web/node_modules/` and `desktop/app/` from the setup above. After editing the React or CSS files, run these commands from the repository root to rebuild the screen and reopen it while disconnected:
 
 ```powershell
 node web/node_modules/vite/bin/vite.js build --config web/desktop/vite.config.ts --emptyOutDir false
@@ -120,7 +109,7 @@ if ($LASTEXITCODE -ne 0) { throw "Desktop interface build failed." }
 node web/desktop/run.mjs
 ```
 
-This keeps the bundled Python runtime in place and launches the rebuilt interface. If Electron is missing, run `node web/node_modules/electron/install.js` during the connected preparation. Changes to the Python engine, desktop shell, or dependencies should use the full build on the connected computer. The full build contacts PyPI for wheel metadata even when the wheel files are already cached.
+This keeps the bundled Python runtime in place. For changes to the Python engine or desktop shell, rerun `npm --prefix web run desktop:dev` while connected. Runtime dependency changes require preparation again. The full preview build contacts PyPI for wheel metadata even when the wheel files are cached.
 
 ## Engineering notes
 
