@@ -18,5 +18,3 @@
 .roadway-workspace-toolbar [aria-current="page"] { font-weight: 700; text-decoration: underline; }
 .roadway-workspace-toolbar p { margin: 0; }
 .roadway-calculator[hidden] { display: none; }
-.guardrail-toolbar fieldset { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .5rem; }
-.guardrail-toolbar fieldset label { display: grid; gap: .25rem; }

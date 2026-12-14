@@ -596,6 +596,30 @@ original.start().then(async (window) => {
     await new Promise(resolve => setTimeout(resolve, 50));
   }
   assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.guardrail-results')"), true);
+  const guardrailReview = await window.webContents.executeJavaScript(`(() => {
+    const review = document.querySelector('.guardrail-results');
+    return {
+      projectDetailsOpen: document.querySelector('.guardrail-project').open,
+      highlights: [...review.querySelectorAll('.guardrail-length-emphasis th')].map(cell => cell.textContent),
+      cellBackgrounds: [...new Set([...review.querySelectorAll('th, td')].map(cell => getComputedStyle(cell).backgroundColor))],
+    };
+  })()`);
+  assert.deepEqual(guardrailReview, {
+    projectDetailsOpen: true,
+    highlights: ['Rounded rail, B / D', 'Overall, A / C'],
+    cellBackgrounds: ['rgba(0, 0, 0, 0)'],
+  });
+  const drawingOptions = await window.webContents.executeJavaScript(`(() => {
+    const disclosure = document.querySelector('.guardrail-drawing');
+    disclosure.querySelector('summary').click();
+    const placement = disclosure.querySelector('select');
+    const colors = getComputedStyle(placement.options[1]);
+    placement.value = 'landxml';
+    placement.dispatchEvent(new Event('change', { bubbles: true }));
+    return { open: disclosure.open, optionReadable: colors.color !== colors.backgroundColor };
+  })()`);
+  assert.deepEqual(drawingOptions, { open: true, optionReadable: true });
+  assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.guardrail-drawing input[type=file]')"), true);
   const guardrailResult = await window.webContents.executeJavaScript(`(async () => {
     const worker = new Worker('/pyodide-worker.js');
     const call = (operation, payload = {}) => new Promise((resolve, reject) => {
@@ -620,6 +644,21 @@ original.start().then(async (window) => {
     await new Promise(resolve => setTimeout(resolve, 50));
   }
   assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.stone-runtime.ready')"), true);
+  assert.equal(await window.webContents.executeJavaScript(`(() => {
+    const fields = [...document.querySelectorAll('.stone-segment input[type=number]')];
+    const errors = fields.some(field => field.getAttribute('aria-invalid') === 'true');
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    fields.forEach((field, index) => {
+      setValue.call(field, ['100', '24', '6', '4', '4', '6'][index]);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    return errors;
+  })()`), false);
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (await window.webContents.executeJavaScript("!!document.querySelector('.stone-order dd')")) break;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.equal(await window.webContents.executeJavaScript("document.querySelector('.stone-order dd')?.textContent"), '119.94 US short tons');
   await selectCalculator('Superelevation');
   assert.equal(await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('input')).some(input => input.value === 'Synthetic free sample')"), true);
   console.log('PASS: all three tools open offline, Guardrail exports PDF and DXF, and switching tools preserves inputs.');

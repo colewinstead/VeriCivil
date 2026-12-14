@@ -1,0 +1,149 @@
+.stone-workspace {
+  margin-top: 24px;
+}
+
+.stone-section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+
+.stone-workspace .stone-section-heading h2 {
+  margin: 0;
+}
+
+.stone-section-heading small {
+  color: var(--muted);
+  font-size: .8rem;
+}
+
+.stone-segments {
+  display: grid;
+  gap: 20px;
+}
+
+.stone-segment {
+  min-width: 0;
+  margin: 0;
+  padding: 16px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.stone-segment legend {
+  padding: 0 8px 0 0;
+  font-size: .9rem;
+  font-weight: 600;
+}
+
+.stone-segment-name,
+.stone-remove {
+  grid-column: 1 / -1;
+}
+
+.stone-remove {
+  justify-self: start;
+}
+
+.stone-section,
+.stone-breakdown {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.stone-empty {
+  padding: 12px 0;
+}
+
+.stone-empty p {
+  margin-top: 0;
+}
+
+.stone-quantities {
+  margin: 0;
+  font-size: .875rem;
+}
+
+.stone-quantities > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.stone-quantities dd {
+  margin: 0;
+  font-family: var(--font-plex-mono), monospace;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.stone-order {
+  color: var(--teal);
+  font-weight: 650;
+}
+
+.stone-quantities dd span {
+  color: var(--muted);
+  font-family: var(--font-manrope), sans-serif;
+  font-size: .8rem;
+}
+
+.stone-breakdown article {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: .85rem;
+  overflow-wrap: anywhere;
+}
+
+.stone-breakdown span {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: .8rem;
+  line-height: 1.5;
+}
+
+.stone-breakdown .stone-keyout-value b {
+  display: block;
+  color: var(--ink);
+}
+
+.stone-breakdown article > div:last-child {
+  font-family: var(--font-plex-mono), monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.stone-method summary {
+  cursor: pointer;
+  min-height: 36px;
+  font-size: .95rem;
+  font-weight: 600;
+}
+
+.stone-method ol {
+  padding-inline-start: 1.3rem;
+  color: var(--muted);
+  font-size: .8rem;
+  line-height: 1.7;
+}
+
+.stone-method li + li {
+  margin-top: 6px;
+}
+
+.stone-error {
+  color: var(--red);
+  margin-bottom: 12px;
+}
