@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import GuardrailCalculator from "../../GuardrailCalculator";
+import CalculatorWorkspace from "../../CalculatorWorkspace";
 import SiteHeader from "../../SiteHeader";
 import SiteFooter from "../../SiteFooter";
 
@@ -10,5 +10,5 @@ export const metadata: Metadata = {
 };
 
 export default function GuardrailPage() {
-  return <><SiteHeader compact /><GuardrailCalculator /><SiteFooter /></>;
+  return <><SiteHeader compact /><CalculatorWorkspace initialTool="guardrail" /><SiteFooter /></>;
 }

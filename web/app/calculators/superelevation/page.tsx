@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import CalculatorApp from "../../CalculatorApp";
+import CalculatorWorkspace from "../../CalculatorWorkspace";
 
 export const metadata: Metadata = {
   alternates: { canonical: "https://vericivil.com/calculators/superelevation" },
@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function SuperelevationCalculatorPage() {
   return (
-    <CalculatorApp intro={
+    <CalculatorWorkspace intro={
       <div className="superelevation-intro">
         <p>Calculate roadway superelevation transitions from the curve radius, design speed, and start station (PC). Review the design rate, runoff and tangent runout lengths, transition stations, and signed lane slopes.</p>
         <p><strong>Free manual calculations require no account.</strong> Start with Mississippi DOT criteria. Pro adds the Tennessee DOT profile, LandXML import, PDF reports, OpenRoads Designer CSV, and overlay DXF exports.</p>

@@ -1,7 +1,7 @@
 """Adapter parity with the upstream corrected baseline, not engineering approval."""
 
 import hashlib
-from io import BytesIO
+from io import BytesIO, TextIOWrapper
 import itertools
 import json
 from pathlib import Path
@@ -11,6 +11,7 @@ from calculators.guardrail import service
 from guardrail_design import DEFAULT_L1_FT
 from pypdf import PdfReader
 import vericivil_service
+import ezdxf
 
 FIXTURE = json.loads((service.UPSTREAM / "test_fixtures/phase3_baseline.json").read_text())
 
@@ -133,7 +134,75 @@ class GuardrailBrowserTests(unittest.TestCase):
     def test_dispatch_is_free_and_unknown_operations_fail(self):
         response = vericivil_service.dispatch_safe("guardrail", "calculate", json.dumps({"values": service.DEFAULTS}))
         self.assertTrue(response["ok"])
-        self.assertFalse(service.dispatch_safe("export_dxf", json.dumps({"values": service.DEFAULTS}))["ok"])
+        self.assertFalse(service.dispatch_safe("unknown_operation", json.dumps({"values": service.DEFAULTS}))["ok"])
+
+    def test_drawing_operations_require_access(self):
+        for operation in ("inspect_landxml", "export_dxf"):
+            for entitlement in (None, {"plan": "free"}, {"plan": "pro", "status": "unavailable"}):
+                response = vericivil_service.dispatch_safe(
+                    "guardrail", operation, json.dumps({"entitlement": entitlement})
+                )
+                self.assertFalse(response["ok"])
+                self.assertEqual(response["error"]["type"], "EntitlementRequiredError")
+
+    def test_standalone_dxf_matches_upstream_geometry_and_metadata(self):
+        from guardrail_design import ENGINEERING_FONT_FILE, ENGINEERING_TEXT_STYLE, DividedLayout
+        from guardrail_drawing import build_drawing, drawing_inputs, standalone_placement
+        from guardrail_models import DrawingExportConfiguration
+
+        values = {**service.DEFAULTS, "facility": "divided_highway", "opposing_distance_mode": "calculated",
+                  "offset_source": "direct", "LA": "110"}
+        for layout in DividedLayout:
+            exported = request("export_dxf", values, entitlement={"plan": "pro"},
+                               drawing={"divided_layout": layout.value})
+            doc = ezdxf.read(TextIOWrapper(BytesIO(exported["content"]), encoding="cp1252"))
+            snapshot = service.snapshot(values)
+            config = DrawingExportConfiguration(standalone_placement(snapshot, 100), layout)
+            expected = build_drawing(drawing_inputs(snapshot, config)).records
+            entities = list(doc.modelspace())
+            self.assertEqual(len(entities), len(expected))
+            self.assertEqual(doc.dxfversion, "AC1015")
+            self.assertEqual(doc.header["$INSUNITS"], 2)
+            self.assertEqual(doc.styles.get(ENGINEERING_TEXT_STYLE).dxf.font, ENGINEERING_FONT_FILE)
+            for entity, record in zip(entities, expected, strict=True):
+                self.assertEqual(entity.dxftype(), record[0])
+                if record[0] == "LINE":
+                    self.assertEqual((*tuple(entity.dxf.start)[:2], *tuple(entity.dxf.end)[:2], entity.dxf.layer), record[1:])
+                else:
+                    self.assertEqual((entity.dxf.text, entity.dxf.height, entity.dxf.layer), record[3:6])
+
+    def test_landxml_selection_is_bound_to_source_and_preserves_survey_units(self):
+        xml = """<LandXML xmlns="http://www.landxml.org/schema/LandXML-1.2">
+          <Units><Imperial linearUnit="US survey foot"/></Units><Alignments>
+            <Alignment name="Twin"><CoordGeom><Spiral/></CoordGeom></Alignment>
+            <Alignment name="Twin" staStart="100"><CoordGeom>
+              <Line length="5000"><Start>10000 20000</Start><End>10000 25000</End></Line>
+            </CoordGeom></Alignment>
+            <Alignment name="Twin" staStart="100"><CoordGeom>
+              <Line length="5000"><Start>30000 40000</Start><End>30000 45000</End></Line>
+            </CoordGeom></Alignment>
+          </Alignments></LandXML>"""
+        pro = {"plan": "pro"}
+        inspected = request("inspect_landxml", entitlement=pro, content=xml)
+        self.assertEqual([entry["index"] for entry in inspected["alignments"]], [0, 1])
+        self.assertIn("Spiral", inspected["rejected_alignments"][0])
+        config = {"mode": "landxml", "content": xml, "sha256": inspected["sha256"],
+                  "alignment_index": 1, "bridge_start": "20+00", "bridge_end": "21+00"}
+        values = {**service.DEFAULTS, "offset_source": "direct", "LA": "110"}
+        data = request("export_dxf", values, entitlement=pro, drawing=config)["content"]
+        doc = ezdxf.read(TextIOWrapper(BytesIO(data), encoding="cp1252"))
+        self.assertEqual(doc.header["$INSUNITS"], 21)
+        self.assertTrue(all(line.dxf.start.x >= 40000 for line in doc.modelspace().query("LINE")))
+        for changes, message in (
+            ({"content": xml + "\n"}, "LandXML changed"),
+            ({"alignment_index": True}, "valid Guardrail LandXML alignment"),
+            ({"bridge_end": "19+00"}, "greater than"),
+            ({"bridge_start": "1+00"}, "before bridge start"),
+        ):
+            with self.assertRaisesRegex(ValueError, message):
+                request("export_dxf", values, entitlement=pro, drawing={**config, **changes})
+        with self.assertRaisesRegex(ValueError, "document type"):
+            request("inspect_landxml", entitlement=pro, content="<!DOCTYPE LandXML>" + xml)
 
 
 if __name__ == "__main__":

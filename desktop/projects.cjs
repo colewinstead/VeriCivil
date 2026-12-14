@@ -6,7 +6,13 @@ const MAX_PROJECT_BYTES = 64 * 1024 * 1024;
 function projectContent(content) {
   if (typeof content !== 'string' || Buffer.byteLength(content) > MAX_PROJECT_BYTES) throw new Error('Project exceeds 64 MiB.');
   const project = JSON.parse(content);
-  if (!project || typeof project !== 'object' || Array.isArray(project) || !Number.isInteger(project.version) || !project.vars || typeof project.vars !== 'object' || Array.isArray(project.vars)) throw new Error('Select a valid saved superelevation project.');
+  const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+  if (!object(project) || !Number.isInteger(project.version)) throw new Error('Select a valid saved roadway project.');
+  if (project.format === 'vericivil.workspace' && project.version === 8 && object(project.calculators) && object(project.landxml)) return content;
+  if (project.format === 'vericivil.guardrail' && project.version === 1 && object(project.values)) return content;
+  if (project.format !== undefined || project.version < 1 || project.version > 7 || !object(project.vars)) {
+    throw new Error('Select a valid saved roadway project.');
+  }
   return content;
 }
 

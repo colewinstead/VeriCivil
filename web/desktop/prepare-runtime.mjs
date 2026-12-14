@@ -16,17 +16,26 @@ for (const file of ['pyodide.js', 'pyodide.asm.js', 'pyodide.asm.wasm', 'python_
   await cp(new URL(file, pyodidePackage), new URL('pyodide/' + file, runtime));
 }
 const manifest = JSON.parse(await readFile(new URL('web/public/python/manifest.json', root)));
-const bundle = manifest.calculators.superelevation;
 const packages = new Set();
-function include(name) {
+function include(name, into) {
   name = name.toLowerCase().replaceAll('_', '-');
-  if (packages.has(name)) return;
+  if (into.has(name)) return;
   const info = lock.packages[name];
   if (!info) throw new Error(`Missing Pyodide package: ${name}`);
+  into.add(name);
   packages.add(name);
-  info.depends.forEach(include);
+  for (const dependency of info.depends) include(dependency, into);
 }
-[...bundle.pyodide_packages, 'pyparsing', 'typing-extensions', 'charset-normalizer'].forEach(include);
+const requirements = new Set();
+for (const bundle of Object.values(manifest.calculators)) {
+  const bundlePackages = new Set();
+  for (const name of bundle.pyodide_packages) include(name, bundlePackages);
+  if (bundle.micropip_packages.length) {
+    for (const name of ['pyparsing', 'typing-extensions', 'charset-normalizer']) include(name, bundlePackages);
+  }
+  bundle.pyodide_packages = [...bundlePackages];
+  bundle.micropip_packages.forEach(requirement => requirements.add(requirement));
+}
 const checksums = [];
 async function download(url, destination, expected) {
   let bytes;
@@ -44,8 +53,8 @@ await Promise.all([...packages].map((name) => {
   const info = lock.packages[name];
   return download(`https://cdn.jsdelivr.net/pyodide/v${version}/full/${info.file_name}`, new URL('pyodide/' + info.file_name, runtime), info.sha256);
 }));
-const wheels = [];
-for (const requirement of bundle.micropip_packages) {
+const wheels = new Map();
+for (const requirement of requirements) {
   const [name, version] = requirement.split('==');
   const response = await fetch(`https://pypi.org/pypi/${name}/${version}/json`);
   if (!response.ok) throw new Error(`Could not resolve pinned wheel: ${requirement}`);
@@ -53,11 +62,12 @@ for (const requirement of bundle.micropip_packages) {
   const wheel = release.urls.find((item) => item.filename.endsWith('-py3-none-any.whl'));
   if (!wheel || !wheel.digests.sha256) throw new Error(`No pure Python wheel for ${requirement}`);
   await download(wheel.url, new URL('wheels/' + wheel.filename, runtime), wheel.digests.sha256);
-  wheels.push('/wheels/' + wheel.filename);
+  wheels.set(requirement, '/wheels/' + wheel.filename);
 }
-bundle.pyodide_packages = [...packages];
-bundle.micropip_packages = wheels;
-bundle.offline = true;
-await writeFile(new URL('manifest.json', runtime), JSON.stringify({ calculators: { superelevation: bundle } }, null, 2));
+for (const bundle of Object.values(manifest.calculators)) {
+  bundle.micropip_packages = bundle.micropip_packages.map(requirement => wheels.get(requirement));
+  bundle.offline = true;
+}
+await writeFile(new URL('manifest.json', runtime), JSON.stringify(manifest, null, 2));
 await writeFile(new URL('checksums.json', runtime), JSON.stringify(checksums.sort((a, b) => a.file.localeCompare(b.file)), null, 2));
-console.log(`Offline runtime ready: ${packages.size} Pyodide packages and ${wheels.length} pinned export wheels.`);
+console.log(`Offline runtime ready: ${packages.size} Pyodide packages and ${wheels.size} pinned export wheels.`);

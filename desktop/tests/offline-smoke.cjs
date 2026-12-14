@@ -130,7 +130,7 @@ original.start().then(async (window) => {
   assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.desktop-recovery')"), true);
   await window.webContents.executeJavaScript("document.querySelector('.desktop-recovery button').click()");
   for (let attempt = 0; attempt < 200; attempt++) {
-    if (await window.webContents.executeJavaScript("!document.querySelector('.desktop-recovery')")) break;
+    if (await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('input')).some(input => input.value === 'Recovery acceptance')")) break;
     await new Promise(resolve => setTimeout(resolve, 50));
   }
   assert.equal(await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('input')).some(input => input.value === 'Recovery acceptance')"), true);
@@ -589,6 +589,40 @@ original.start().then(async (window) => {
   assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.desktop-runtime.ready')"), true);
   assert.equal(await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('input')).some(input => input.value === 'Synthetic free sample')"), true);
   console.log('PASS: worker failure offers retry and retains the project inputs.');
+  const selectCalculator = label => window.webContents.executeJavaScript(`Array.from(document.querySelectorAll('[aria-label="Project calculators"] button')).find(button=>button.textContent===${JSON.stringify(label)}).click()`);
+  await selectCalculator('Guardrail');
+  for (let attempt = 0; attempt < 600; attempt++) {
+    if (await window.webContents.executeJavaScript("!!document.querySelector('.guardrail-results')")) break;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.guardrail-results')"), true);
+  const guardrailResult = await window.webContents.executeJavaScript(`(async () => {
+    const worker = new Worker('/pyodide-worker.js');
+    const call = (operation, payload = {}) => new Promise((resolve, reject) => {
+      worker.onmessage = ({data}) => {
+        if (data.type === 'response') data.ok ? resolve(data.result) : reject(new Error(data.error.message));
+      };
+      worker.postMessage({calculator:'guardrail',operation,payload,id:1});
+    });
+    try {
+      const manifest = await call('manifest');
+      const values = {...manifest.defaults, offset_source:'direct', LA:'110'};
+      const pdf = await call('export_pdf', {values});
+      const dxf = await call('export_dxf', {values, drawing:{}, entitlement:{plan:'pro'}});
+      return [Array.from(pdf.content.slice(0,4)), new TextDecoder().decode(dxf.content.slice(0,100))];
+    } finally { worker.terminate(); }
+  })()`);
+  assert.equal(Buffer.from(guardrailResult[0]).toString(), '%PDF');
+  assert.match(guardrailResult[1], /SECTION/);
+  await selectCalculator('Crushed Stone Base');
+  for (let attempt = 0; attempt < 600; attempt++) {
+    if (await window.webContents.executeJavaScript("!!document.querySelector('.stone-runtime.ready')")) break;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.stone-runtime.ready')"), true);
+  await selectCalculator('Superelevation');
+  assert.equal(await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('input')).some(input => input.value === 'Synthetic free sample')"), true);
+  console.log('PASS: all three tools open offline, Guardrail exports PDF and DXF, and switching tools preserves inputs.');
   console.log('PASS: native save bridge writes and cancels correctly; laptop/wide layout:',JSON.stringify(geometry));
   console.log('PASS: actual offline Electron worker matches native Python; LandXML, project roundtrip, PDF, ORD CSV and overlay DXF passed; remote requests blocked and renderer isolated.');
   clearTimeout(timer);app.exit(0);

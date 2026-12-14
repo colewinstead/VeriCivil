@@ -35,7 +35,7 @@ LIMITATIONS = (
     f"Preserves Guardrail {APP_VERSION} behavior; regression parity is not independent engineering approval. "
     "The clear-zone tables, ADT boundaries, terminal contributions, minimum rail lengths, "
     "and opposing-hazard interpretation require project-specific verification against governing MDOT criteria. "
-    "DXF and LandXML overlays are available only in the separate Windows application."
+    "Guardrail DXF is a beta drawing aid. Verify units, alignment, stations and placement before using the drawing."
 )
 
 
@@ -131,6 +131,19 @@ def dispatch(operation, payload_json="{}"):
     payload = _object(json.loads(payload_json), "Request")
     if operation == "manifest":
         return application_manifest()
+    if operation in {"inspect_landxml", "export_dxf"}:
+        from commercial_entitlements import Capability, require_capability, snapshot_from_payload
+        from . import drawing_service
+
+        access = snapshot_from_payload(payload.get("entitlement"))
+        if operation == "inspect_landxml":
+            require_capability(access, Capability.LANDXML_WORKFLOWS)
+            return drawing_service.inspect_landxml(payload.get("content"))
+        require_capability(access, Capability.OVERLAY_DXF_EXPORT)
+        drawing = _object(payload.get("drawing"), "Drawing settings")
+        if drawing.get("mode") == "landxml":
+            require_capability(access, Capability.LANDXML_WORKFLOWS)
+        return drawing_service.export_dxf(snapshot(_values(payload.get("values"))), drawing)
     if operation == "project_load":
         content = payload.get("content")
         if not isinstance(content, str) or len(content.encode("utf-8")) > MAX_PROJECT_BYTES:

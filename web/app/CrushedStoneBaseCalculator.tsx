@@ -115,15 +115,18 @@ function format(value: number) {
   return value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-export default function CrushedStoneBaseCalculator() {
-  const [segments, setSegments] = useState<SegmentInput[]>([blankSegment(1)]);
-  const [density, setDensity] = useState(DEFAULT_DENSITY);
-  const [waste, setWaste] = useState(DEFAULT_WASTE);
+export default function CrushedStoneBaseCalculator({ desktop = false, workspace }: {
+  desktop?: boolean; workspace?: import("./CalculatorWorkspace").ToolWorkspace;
+} = {}) {
+  const [segments, setSegments] = useState<SegmentInput[]>(() => workspace?.initial?.segments as SegmentInput[] ?? [blankSegment(1)]);
+  const [density, setDensity] = useState(() => workspace?.initial?.density as string ?? DEFAULT_DENSITY);
+  const [waste, setWaste] = useState(() => workspace?.initial?.waste as string ?? DEFAULT_WASTE);
+  const [changed, setChanged] = useState(false);
   const [runtime, setRuntime] = useState<RuntimeState>("loading");
   const [runtimeMessage, setRuntimeMessage] = useState("Loading private calculation engine…");
   const [result, setResult] = useState<CalculationResult | null>(null);
   const [serviceError, setServiceError] = useState("");
-  const nextSegmentId = useRef(2);
+  const nextSegmentId = useRef(1 + Math.max(...segments.map(row => row.id)));
   const workerRef = useRef<Worker | null>(null);
   const requestId = useRef(1);
   const pending = useRef(new Map<number, { resolve(value: CalculationResult): void; reject(reason: Error): void }>());
@@ -133,7 +136,10 @@ export default function CrushedStoneBaseCalculator() {
   const isValid = Object.keys(errors).length === 0;
   const calculationSignature = useMemo(() => JSON.stringify([segments, density, waste]), [density, segments, waste]);
 
-  useEffect(() => trackCalculatorEvent("crushed_stone_base", "calculator_opened"), []);
+  useEffect(() => { if (!desktop) trackCalculatorEvent("crushed_stone_base", "calculator_opened"); }, [desktop]);
+  useEffect(() => {
+    if (changed) workspace?.publish({ version: 1, segments, density, waste }, true);
+  }, [workspace, changed, segments, density, waste]);
 
   useEffect(() => {
     const worker = new Worker("/pyodide-worker.js");
@@ -199,7 +205,7 @@ export default function CrushedStoneBaseCalculator() {
         .then((next) => {
           if (!active) return;
           setResult(next);
-          if (lastTrackedCalculation.current !== calculationSignature) {
+          if (!desktop && lastTrackedCalculation.current !== calculationSignature) {
             lastTrackedCalculation.current = calculationSignature;
             trackCalculatorEvent("crushed_stone_base", "calculation_completed");
           }
@@ -208,7 +214,7 @@ export default function CrushedStoneBaseCalculator() {
           if (!active) return;
           setResult(null);
           setServiceError(reason instanceof Error ? reason.message : "Calculation failed.");
-          if (lastTrackedFailure.current !== calculationSignature) {
+          if (!desktop && lastTrackedFailure.current !== calculationSignature) {
             lastTrackedFailure.current = calculationSignature;
             trackCalculatorEvent("crushed_stone_base", "calculation_failed", "runtime");
           }
@@ -218,20 +224,23 @@ export default function CrushedStoneBaseCalculator() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [calculate, calculationSignature, isValid, runtime]);
+  }, [calculate, calculationSignature, isValid, runtime, desktop]);
 
   const updateSegment = (id: number, field: keyof SegmentInput, value: string) => {
+    setChanged(true);
     setServiceError("");
     setSegments((current) => current.map((segment) => segment.id === id ? { ...segment, [field]: value } : segment));
   };
 
   const addSegment = () => {
+    setChanged(true);
     setServiceError("");
     const id = nextSegmentId.current++;
     setSegments((current) => [...current, blankSegment(id)]);
   };
 
   const removeSegment = (id: number) => {
+    setChanged(true);
     setServiceError("");
     setSegments((current) => current.length === 1 ? [blankSegment(current[0].id)] : current.filter((segment) => segment.id !== id));
   };
@@ -273,8 +282,8 @@ export default function CrushedStoneBaseCalculator() {
 
           <div className="stone-factors">
             <div className="stone-section-heading"><div><span>02</span><h2>Material factors</h2></div></div>
-            <label className="stone-field"><span>Tons per cubic yard</span><div><input type="number" min="0" step="any" inputMode="decimal" value={density} onChange={(event) => setDensity(event.target.value)} aria-invalid={Boolean(errors.density)} aria-describedby="density-guidance" /><b>tons/CY</b></div><small id="density-guidance" className={errors.density ? "field-error" : ""}>{errors.density || "Editable project-wide conversion factor."}</small></label>
-            <label className="stone-field"><span>Waste / overrun</span><div><input type="number" min="0" max="100" step="any" inputMode="decimal" value={waste} onChange={(event) => setWaste(event.target.value)} aria-invalid={Boolean(errors.waste)} aria-describedby="waste-guidance" /><b>%</b></div><small id="waste-guidance" className={errors.waste ? "field-error" : ""}>{errors.waste || "Applied after all segment quantities are totaled."}</small></label>
+            <label className="stone-field"><span>Tons per cubic yard</span><div><input type="number" min="0" step="any" inputMode="decimal" value={density} onChange={event => { setChanged(true); setDensity(event.target.value); }} aria-invalid={Boolean(errors.density)} aria-describedby="density-guidance" /><b>tons/CY</b></div><small id="density-guidance" className={errors.density ? "field-error" : ""}>{errors.density || "Editable project-wide conversion factor."}</small></label>
+            <label className="stone-field"><span>Waste / overrun</span><div><input type="number" min="0" max="100" step="any" inputMode="decimal" value={waste} onChange={event => { setChanged(true); setWaste(event.target.value); }} aria-invalid={Boolean(errors.waste)} aria-describedby="waste-guidance" /><b>%</b></div><small id="waste-guidance" className={errors.waste ? "field-error" : ""}>{errors.waste || "Applied after all segment quantities are totaled."}</small></label>
           </div>
           <aside className="supplier-notice"><strong>Confirm before ordering</strong><p>Verify the tons-per-cubic-yard conversion and waste allowance with the material supplier and project requirements. The default is an estimating assumption, not a material specification.</p></aside>
         </section>

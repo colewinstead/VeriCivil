@@ -1,2 +1,3 @@
-# Imported Guardrail files must match upstream SHA-256 checksums on every platform.
+# Preserve the original Guardrail reference files and test fixtures byte-for-byte.
 /calculators/guardrail/upstream/** -text
+/tests/guardrail_legacy/** -text

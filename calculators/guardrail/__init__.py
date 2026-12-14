@@ -1,4 +1,4 @@
-"""Browser adapter for the separately maintained, unchanged Guardrail engine."""
+"""Shared Guardrail engine and adapters maintained in VeriCivil."""
 
 from pathlib import Path
 import sys

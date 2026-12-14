@@ -193,9 +193,10 @@ See [`AGENTS.md`](AGENTS.md) for repository policy and the [release checklist](d
 ## License
 
 Project code is licensed under the [MIT License](LICENSE), copyright © 2026 Cole Winstead. Third-party dependencies and source materials retain their own terms; the project license does not resolve the AASHTO data redistribution limits described above.
-## Guardrail browser integration
+## Guardrail integration
 
-The free Guardrail browser workspace uses a pinned, unchanged engine from the
-separately maintained Guardrail Calculator repository. See
-[integration and update instructions](docs/GUARDRAIL_BROWSER.md) for ownership,
-project files, supported PDFs and validation limits.
+Guardrail runs in the shared roadway workspace on the web and in both Windows
+editions. The web includes free calculations, project files and PDF reports.
+DXF drawings and LandXML overlays require Pro on the web and are free offline
+on Windows. See the [Guardrail integration guide](docs/GUARDRAIL_BROWSER.md)
+for project compatibility, source history and validation.
