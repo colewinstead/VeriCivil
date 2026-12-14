@@ -1,0 +1,20 @@
+.roadway-workspace-toolbar {
+  background: var(--panel, #fff);
+  color: var(--ink, #151e26);
+  border-bottom: 1px solid var(--line, #c9d2d8);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem 1.5rem;
+  padding: .55rem 1rem;
+}
+.roadway-workspace-toolbar nav, .roadway-workspace-toolbar > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+.roadway-workspace-toolbar button { padding: .38rem .68rem; }
+.roadway-workspace-toolbar [aria-current="page"] { font-weight: 700; text-decoration: underline; }
+.roadway-workspace-toolbar p { margin: 0; }
+.roadway-calculator[hidden] { display: none; }

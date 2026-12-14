@@ -34,7 +34,7 @@ The package command targets Windows x64, including from a Mac development host. 
 
 `desktop/editions.json` supplies build-time branding for the shared UI, Electron shell, and packaging. `DESKTOP_EDITION` accepts `vericivil` (the default) or `neutral`; unknown values fail the build. This is not an installer choice or an in-app preference. UI and calculation changes apply to both editions.
 
-To build **Superelevation Calculator** without VeriCivil branding:
+To build **Roadway Design Calculator** without VeriCivil branding:
 
 ```sh
 DESKTOP_EDITION=neutral npm --prefix web run desktop:dev

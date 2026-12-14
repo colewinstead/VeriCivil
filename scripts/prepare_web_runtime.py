@@ -18,11 +18,9 @@ from criteria_info import criteria_metadata, criteria_profiles  # noqa: E402
 from app_info import APP_VERSION, CALCULATION_ENGINE_VERSION  # noqa: E402
 from calculators.catalog import browser_runtime_manifest, calculator_catalog  # noqa: E402
 from calculators.guardrail.service import application_manifest as guardrail_manifest  # noqa: E402
-from scripts.update_guardrail import verify as verify_guardrail  # noqa: E402
 
 
 def main() -> None:
-    verify_guardrail()
     runtime_manifest = browser_runtime_manifest()
     modules = sorted(
         {

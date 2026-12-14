@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import CrushedStoneBaseCalculator from "../../CrushedStoneBaseCalculator";
+import CalculatorWorkspace from "../../CalculatorWorkspace";
 import SiteHeader from "../../SiteHeader";
 
 export const metadata: Metadata = {
@@ -9,5 +9,5 @@ export const metadata: Metadata = {
 };
 
 export default function CrushedStoneBasePage() {
-  return <><SiteHeader compact /><CrushedStoneBaseCalculator /></>;
+  return <><SiteHeader compact /><CalculatorWorkspace initialTool="crushed_stone_base" /></>;
 }

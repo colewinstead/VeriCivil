@@ -1,64 +1,23 @@
-"""The imported Guardrail source must remain an unchanged pinned snapshot."""
+"""Ensure the maintained Guardrail runtime retains reference assets and provenance."""
 
+import hashlib
 import json
-from pathlib import Path
-import shutil
-import subprocess
-import tempfile
 import unittest
-from unittest.mock import patch
 
-from scripts import update_guardrail
+from calculators.catalog import browser_runtime_manifest
+from calculators.guardrail.service import UPSTREAM
 
 
 class GuardrailSourceTests(unittest.TestCase):
-    def test_windows_checkout_preserves_pinned_bytes(self):
-        with tempfile.TemporaryDirectory() as folder:
-            checkout = Path(folder)
-            target = checkout / "calculators/guardrail/upstream"
-            shutil.copytree(update_guardrail.TARGET, target)
-            attributes = update_guardrail.ROOT / ".gitattributes"
-            if attributes.exists():
-                shutil.copy2(attributes, checkout / ".gitattributes")
+    def test_reference_assets_match_the_recorded_release(self):
+        provenance = json.loads((UPSTREAM / "source.json").read_text(encoding="utf-8"))
+        self.assertEqual(provenance["commit"], "bab5f558c475c8579ca0af53bb6665d36131e7a4")
+        for name in ("LICENSE", "GR-4.pdf", "GR-4a.pdf", "gr manual.pdf", "test_fixtures/phase3_baseline.json"):
+            self.assertEqual(hashlib.sha256((UPSTREAM / name).read_bytes()).hexdigest(), provenance["sha256"][name])
 
-            def git(*args):
-                subprocess.run(["git", "-C", str(checkout), *args], check=True, capture_output=True)
-
-            git("init", "--quiet")
-            git("config", "core.autocrlf", "true")
-            git("add", ".")
-            shutil.rmtree(target)
-            git("checkout-index", "--all", "--force")
-            with patch.object(update_guardrail, "TARGET", target):
-                update_guardrail.verify()
-
-    def test_pin_matches_every_imported_file(self):
-        pin = update_guardrail.verify()
-        self.assertEqual(pin["commit"], "4fe8b323b35644ce1cf32888607effbe6ffec999")
-        self.assertEqual(pin["version"], "V9.0.2")
-
-    def test_report_runtime_includes_vector_math(self):
-        from calculators.catalog import browser_runtime_manifest
-
-        runtime = browser_runtime_manifest()["calculators"]["guardrail"]
-        self.assertIn("guardrail_pdf_math.py", update_guardrail.FILES)
-        self.assertIn("calculators/guardrail/upstream/guardrail_pdf_math.py", runtime["modules"])
-        self.assertIn("matplotlib", runtime["pyodide_packages"])
-
-    def test_modified_source_or_incomplete_manifest_is_rejected(self):
-        with tempfile.TemporaryDirectory() as folder:
-            target = Path(folder) / "upstream"
-            shutil.copytree(update_guardrail.TARGET, target)
-            with patch.object(update_guardrail, "TARGET", target):
-                source = target / "guardrail_engine.py"
-                original = source.read_bytes()
-                source.write_bytes(original + b"\n")
-                with self.assertRaisesRegex(ValueError, "snapshot changed"):
-                    update_guardrail.verify()
-                source.write_bytes(original)
-                manifest = target / "source.json"
-                pin = json.loads(manifest.read_text())
-                del pin["sha256"]["guardrail_engine.py"]
-                manifest.write_text(json.dumps(pin))
-                with self.assertRaisesRegex(ValueError, "file list"):
-                    update_guardrail.verify()
+    def test_runtime_stages_the_maintained_drawing_and_report_modules(self):
+        bundle = browser_runtime_manifest()["calculators"]["guardrail"]
+        for name in ("guardrail_pdf_math", "guardrail_alignment", "guardrail_landxml", "guardrail_drawing", "guardrail_dxf"):
+            self.assertIn(f"calculators/guardrail/upstream/{name}.py", bundle["modules"])
+        self.assertIn("matplotlib", bundle["pyodide_packages"])
+        self.assertIn("ezdxf==1.4.4", bundle["micropip_packages"])

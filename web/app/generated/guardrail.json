@@ -1,7 +1,7 @@
 {
   "name": "Guardrail Length-of-Need Calculator",
-  "calculation_engine_version": "V9.0.2",
-  "source_commit": "4fe8b323b35644ce1cf32888607effbe6ffec999",
+  "calculation_engine_version": "V9.0.4",
+  "source_commit": "bab5f558c475c8579ca0af53bb6665d36131e7a4",
   "defaults": {
     "project": "",
     "route_location": "",
@@ -63,5 +63,5 @@
     "DEFAULT_L1_FT": "MDOT Example 9-6-1",
     "DEFAULT_TERMINAL_SECTION_FT": "GR-4 (existing application interpretation)"
   },
-  "limitations": "Preserves Guardrail V9.0.2 behavior; regression parity is not independent engineering approval. The clear-zone tables, ADT boundaries, terminal contributions, minimum rail lengths, and opposing-hazard interpretation require project-specific verification against governing MDOT criteria. DXF and LandXML overlays are available only in the separate Windows application."
+  "limitations": "Preserves Guardrail V9.0.4 behavior; regression parity is not independent engineering approval. The clear-zone tables, ADT boundaries, terminal contributions, minimum rail lengths, and opposing-hazard interpretation require project-specific verification against governing MDOT criteria. Guardrail DXF is a beta drawing aid. Verify units, alignment, stations and placement before using the drawing."
 }

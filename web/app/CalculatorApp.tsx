@@ -15,6 +15,7 @@ import { curveInputValues, editLandxmlInputs, mergeCurveInputs, type LandxmlInpu
 import { createStationInspection } from "../lib/station-inspection";
 import { runtimeVersionMatches } from "../lib/runtime-version";
 import releaseInfo from "./generated/release-info.json";
+import type { ToolWorkspace } from "./CalculatorWorkspace";
 
 /* Browser worker responses mirror dynamically typed Python dictionaries. */
 /* eslint-disable @typescript-eslint/no-explicit-any, @next/next/no-html-link-for-pages */
@@ -174,7 +175,12 @@ function TangentLengths({ result }: { result: Dict }) {
   </div></div>;
 }
 
-export default function CalculatorApp({ desktop, desktopBranding, intro }: { desktop?: DesktopHost; desktopBranding?: DesktopBranding; intro?: ReactNode } = {}) {
+export default function CalculatorApp({ desktop, desktopBranding, intro, workspace }: {
+  desktop?: DesktopHost; desktopBranding?: DesktopBranding; intro?: ReactNode; workspace?: ToolWorkspace;
+} = {}) {
+  const workspaceRestored = useRef(false);
+  const ownsRecovery = !workspace;
+  const [alignmentReview, setAlignmentReview] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<"curve" | "project">("curve");
   const inspectorNavigation = useRef<HTMLElement>(null);
   const moveFocusToInputTab = useCallback(() => {
@@ -353,12 +359,13 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
   }, [startWorker]);
 
   useEffect(() => {
+    if (!ownsRecovery) return;
     const warn = (event: BeforeUnloadEvent) => {
       if (dirty) event.preventDefault();
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  }, [dirty, ownsRecovery]);
 
   useEffect(() => {
     const refresh = () => entitlementProviderRef.current?.refresh().then(setEntitlement);
@@ -680,10 +687,23 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
     if (!file) return;
     // Capture choice before reading/parsing, and check again before transmission.
     const retainAtSelection = retentionAllowed.current;
-    if (landxml && !window.confirm(`Replace embedded ${landxml.source.filename} with ${file.name}? The saved project changes only when you save.`)) return;
+    if (landxml && !window.confirm(`Replace embedded ${landxml.source.filename} with ${file.name}? Work tied to this source will require review before export.`)) return;
     const content = await file.text();
     const result = await run("Reading LandXML", () => call("parse_landxml", { content, filename: file.name }));
     if (result) {
+      if (landxml && landxml.source.sha256 !== result.source.sha256) {
+        setAlignmentReview(true);
+        setInputs(current => ({ ...current, alignment_review_previous: {
+          source_sha256: landxml.source.sha256, shared_inputs: landxmlInputs.shared,
+          curve_inputs: landxmlInputs.curves,
+        } }));
+        setCurves([]);
+        setSelectedCurve(-1);
+        setReverseCurvePairs([]);
+        setBlockedFindings([]);
+        setLookupResult(null);
+        setDiagramInspector(null);
+      }
       setLandxml(result);
       const drafts = { shared: { ...inputs }, curves: {} };
       setLandxmlInputs(drafts);
@@ -903,7 +923,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
     application_version: manifest?.application_version,
     calculation_engine_version: manifest?.calculation_engine_version,
     criteria: calculation?.results?.calculation_metadata?.criteria || manifest?.criteria,
-    vars: {...Object.fromEntries(Object.entries(inputs).filter(([key]) => key !== "coordinate_reverse_curves")),diagnostic_findings:blockedFindings,landxml_shared_inputs:landxmlInputs.shared,landxml_curve_inputs:landxmlInputs.curves},
+    vars: {...Object.fromEntries(Object.entries(inputs).filter(([key]) => key !== "coordinate_reverse_curves")),diagnostic_findings:blockedFindings,landxml_shared_inputs:landxmlInputs.shared,landxml_curve_inputs:landxmlInputs.curves,alignment_review_required:alignmentReview},
     curves,
     excluded_landxml_curve_indexes: excludedCurveIndexes,
     reverse_curve_pairs: reverseCurvePairs,
@@ -914,6 +934,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
 
   const saveProject = async () => {
     if (!requestCapability(CAPABILITIES.projectFiles)) return;
+    if (workspace) { await workspace.save(saveAsRequested.current); saveAsRequested.current = false; return; }
     const filename = `${cleanName(inputs.project_name, "superelevation-project")}.${desktop ? (desktopBranding?.projectExtension ?? "vericivil") : "json"}`;
     let target: SaveTarget | null;
     try {
@@ -951,6 +972,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
     if (dirty && !window.confirm("Replace the current unsaved working project?")) return false;
     setGoreOpen(false);
     const restoredInputs = { ...INITIAL_INPUTS, ...(loaded.project.vars || {}) };
+    setAlignmentReview(restoredInputs.alignment_review_required === true);
     const restoredCurves = loaded.project.curves || [];
     const drafts = { shared: restoredInputs.landxml_shared_inputs || { ...restoredInputs }, curves: {
       ...Object.fromEntries(restoredCurves.filter((curve: Dict) => curve.meta?.landxml_curve_index != null).map((curve: Dict) => [curve.meta.landxml_curve_index, curveInputValues(curve)])),
@@ -1037,6 +1059,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
   };
 
   const newProject = () => {
+    if (workspace) { workspace.reset(); return; }
     if (recovery) { setError("Restore or discard the recovery snapshot first."); return; }
     if (dirty && !window.confirm("Discard the unsaved working project?")) return;
     setGoreOpen(false);
@@ -1066,6 +1089,10 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
   };
 
   const performExport = async (operation: string, extension: string, mime: string) => {
+    if (alignmentReview && landxml) {
+      setError("Requires review. Verify the revised alignment and calculation before exporting.");
+      return;
+    }
     const capability = operation === "export_pdf"
       ? CAPABILITIES.pdfReports
       : operation === "export_ord_csv"
@@ -1197,7 +1224,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
     return `Standard rate · ${available} ft available / ${minimum} ft minimum · L ${laneControl(left)} · R ${laneControl(right)}`;
   };
 
-  useEffect(() => desktop?.onMenu((action) => {
+  useEffect(() => workspace ? undefined : desktop?.onMenu((action) => {
     if (action === "new") newProject();
     if (action === "open") void desktop.openProjectDialog().catch(reason => setError(String(reason)));
     if (action === "save" || action === "save-as") { saveAsRequested.current = action === "save-as"; void saveProject(); }
@@ -1208,7 +1235,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
     else if (["current", "disabled"].includes(state.status)) setUpdateAvailable("");
   }), [desktop]);
 
-  useEffect(() => desktop?.onProject(project => {
+  useEffect(() => workspace ? undefined : desktop?.onProject(project => {
     void (async () => {
       let accepted = false;
       try { accepted = !!await openProjectContent(project.content, project.name); }
@@ -1216,17 +1243,29 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
     })().catch(() => setError("The project could not be opened. Your current workspace is unchanged."));
   }));
   useEffect(() => {
-    if (!desktop || runtime !== "ready" || entitlement.source !== "desktop-free" || nativeReady.current) return;
+    if (workspace || !desktop || runtime !== "ready" || entitlement.source !== "desktop-free" || nativeReady.current) return;
     nativeReady.current = true;
     desktop.ready().then(setRecovery).catch(() => { nativeReady.current = false; setError("Could not read desktop recovery. Retry the engine."); });
-  }, [desktop, runtime, entitlement.source]);
-  useEffect(() => { void desktop?.workspaceState(dirty, !!busy || runtime !== "ready").catch(() => {}); }, [desktop, dirty, busy, runtime]);
+  }, [desktop, runtime, entitlement.source, workspace]);
+  useEffect(() => { if (!workspace) void desktop?.workspaceState(dirty, !!busy || runtime !== "ready").catch(() => {}); }, [desktop, dirty, busy, runtime, workspace]);
+  useEffect(() => {
+    if (!workspace || !workspace.initial || workspaceRestored.current || runtime !== "ready" ||
+        !allows(entitlement, CAPABILITIES.projectFiles)) return;
+    workspaceRestored.current = true;
+    void openProjectContent(JSON.stringify(workspace.initial), "Superelevation project section");
+  });
+  useEffect(() => {
+    if (workspace && dirty && allows(entitlement, CAPABILITIES.projectFiles)) workspace.publish(projectSnapshot(), true);
+  });
+  const { onBusy, updateRequest = 0 } = workspace ?? {};
+  useEffect(() => { onBusy?.(!!busy || runtime === "loading"); }, [onBusy, busy, runtime]);
+  useEffect(() => { if (updateRequest) setUpdatesOpen(true); }, [updateRequest]);
   useEffect(() => {
     if (!desktop || recovery) return;
     autosaveContent.current = () => dirty ? JSON.stringify(projectSnapshot()) : null;
   });
   useEffect(() => {
-    if (!desktop) return;
+    if (!desktop || !ownsRecovery) return;
     let last: string | null | undefined;
     let pending = false;
     const timer = setInterval(() => {
@@ -1237,7 +1276,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
       desktop.saveRecovery(content).then(() => { last = content; }).catch(() => setError("Local recovery could not be saved. Save your project before closing.")).finally(() => { pending = false; });
     }, 2000);
     return () => clearInterval(timer);
-  }, [desktop]);
+  }, [desktop, ownsRecovery]);
   const resolveRecovery = async (restore: boolean) => {
     if (!desktop || !recovery) return;
     try {
@@ -1303,7 +1342,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
           tabIndex={desktop ? -1 : undefined} aria-labelledby={desktop ? "desktop-project-heading" : undefined}
           onFocusCapture={combinedInputs ? () => setInspectorTab("project") : undefined}>
           <div className="panel-heading"><div><p className="step">01</p><h2 id={desktop ? "desktop-project-heading" : undefined}>Project</h2></div>{dirty && <span className="dirty">Unsaved</span>}</div>
-          <div className="button-grid"><button onClick={newProject}>New</button>{desktop ? <button disabled={runtime !== "ready" || !!busy} onClick={() => void desktop.openProjectDialog().catch(reason => setError(String(reason)))}>Open…</button> : allows(entitlement, CAPABILITIES.projectFiles) ? <label className="button">Open<input ref={projectInputRef} type="file" accept=".json,.vericivil,application/json" onChange={loadProject} /></label> : <button onClick={() => requestCapability(CAPABILITIES.projectFiles)}>Open {proChip(CAPABILITIES.projectFiles)}</button>}<button onClick={saveProject} disabled={runtime !== "ready"}>Save {proChip(CAPABILITIES.projectFiles)}</button></div>
+          <div className="button-grid"><button onClick={newProject}>New</button>{desktop ? <button disabled={runtime !== "ready" || !!busy} onClick={() => workspace ? workspace.open() : void desktop.openProjectDialog().catch(reason => setError(String(reason)))}>Open…</button> : allows(entitlement, CAPABILITIES.projectFiles) ? <label className="button">Open<input ref={projectInputRef} type="file" accept=".json,.vericivil,application/json" onChange={loadProject} /></label> : <button onClick={() => requestCapability(CAPABILITIES.projectFiles)}>Open {proChip(CAPABILITIES.projectFiles)}</button>}<button onClick={saveProject} disabled={runtime !== "ready"}>Save {proChip(CAPABILITIES.projectFiles)}</button></div>
           {entitlement.plan === "free" && <button className="sample-button" onClick={loadSampleCalculation}>Load synthetic sample <span>Free</span></button>}
           {input("project_name", "Project name")}{input("route_name", "Route name")}
           <div className="source-card">
@@ -1497,7 +1536,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro }: { des
         </section>
       </div>
 
-      <section className="exports panel"><div><p className="step">04</p><h2>Review & export {proChip(CAPABILITIES.pdfReports)}</h2><p>{desktop ? "Save the recorded results through a native file dialog." : "Exports use the same recorded calculation results shown above. Supported browsers open a Save dialog; others use Downloads."}</p></div><div className="crs-status"><span>Overlay coordinates</span><strong>{landxml?.summary?.coordinate_system?.display_name || "Select LandXML to detect"}</strong><small>DXF preserves the LandXML XY coordinates without reprojection.</small></div><div className="export-buttons"><button onClick={() => performExport("export_pdf", "pdf", "application/pdf")}>PDF report {proChip(CAPABILITIES.pdfReports)}</button><button disabled={!!result?.carriageways || curves.some(curve => curve.results?.carriageways)} title={isCaseII ? "Case II ORD mapping is not validated; use PDF or DXF." : undefined} onClick={() => performExport("export_ord_csv", "csv", "text/csv")}>ORD CSV {proChip(CAPABILITIES.ordCsv)}</button><button className="primary" onClick={() => performExport("export_overlay_dxf", "dxf", "application/dxf")}>Overlay DXF {proChip(CAPABILITIES.overlayDxf)}</button></div></section>
+      {alignmentReview && landxml && <div role="alert" className="panel">Requires review. Check the revised alignment and calculation before approving exports. <button type="button" disabled={!calculation || !!busy} onClick={() => { setAlignmentReview(false); setDirty(true); }}>Confirm alignment review</button></div>}<section className="exports panel"><div><p className="step">04</p><h2>Review & export {proChip(CAPABILITIES.pdfReports)}</h2><p>{desktop ? "Save the recorded results through a native file dialog." : "Exports use the same recorded calculation results shown above. Supported browsers open a Save dialog; others use Downloads."}</p></div><div className="crs-status"><span>Overlay coordinates</span><strong>{landxml?.summary?.coordinate_system?.display_name || "Select LandXML to detect"}</strong><small>DXF preserves the LandXML XY coordinates without reprojection.</small></div><div className="export-buttons"><button onClick={() => performExport("export_pdf", "pdf", "application/pdf")}>PDF report {proChip(CAPABILITIES.pdfReports)}</button><button disabled={!!result?.carriageways || curves.some(curve => curve.results?.carriageways)} title={isCaseII ? "Case II ORD mapping is not validated; use PDF or DXF." : undefined} onClick={() => performExport("export_ord_csv", "csv", "text/csv")}>ORD CSV {proChip(CAPABILITIES.ordCsv)}</button><button className="primary" onClick={() => performExport("export_overlay_dxf", "dxf", "application/dxf")}>Overlay DXF {proChip(CAPABILITIES.overlayDxf)}</button></div></section>
 
       </>}
       {(!desktop || desktopBranding?.showFooter !== false) && <footer><p><strong>Engineering aid.</strong> The licensed professional responsible for the project must independently verify criteria, inputs, stationing, coordinate systems, results, and deliverables against governing standards and project requirements.</p><p>{desktop ? "Free desktop · Local files · Offline processing" : `${entitlement.plan === "free" ? "Free without account" : `${entitlement.plan.toUpperCase()} access`} · Local files · Browser processing`}{(!desktop || desktopBranding?.legalDisclosure !== "") && <span className="legal-disclosure">{desktopBranding?.legalDisclosure ?? "VeriCivil is a brand of CW Aerial Media LLC."}</span>}</p></footer>}

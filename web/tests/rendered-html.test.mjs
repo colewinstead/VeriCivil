@@ -163,10 +163,10 @@ test("renders the free Guardrail workflow and identifies its upstream source", a
   const response = await render("/calculators/guardrail");
   assert.equal(response.status, 200);
   const html = await response.text();
-  for (const text of ["Guardrail Length-of-Need Calculator", "Length review", "Save project", "Open project",
+  for (const text of ["Guardrail Length-of-Need Calculator", "Length review", "Save roadway project", "Open roadway project",
     "Download calculation PDF", "Append MDOT reference documents", "Divided highway", "Source &amp; applicability",
     "Clear-zone criteria", "New construction", "3R rural non-freeway", "Table 12-2-B",
-    "not independent engineering approval", "V9.0.2"]) assert.ok(html.includes(text), text);
+    "not independent engineering approval", "V9.0.4"]) assert.ok(html.includes(text), text);
   assert.match(html, /https:\/\/vericivil.com\/calculators\/guardrail/);
   assert.doesNotMatch(html, /Upgrade to Pro/);
   const catalog = await (await render("/calculators")).text();
@@ -186,7 +186,7 @@ test("renders superelevation at its permanent route and preserves compatibility 
   assert.match(html, /<strong>100\+32\.10<\/strong>/);
   assert.match(html, /<img[^>]+src="\/showcase\/superelevation-sample-results\.webp"/);
   await access(new URL("../public/showcase/superelevation-sample-results.webp", import.meta.url));
-  assert.match(html, /CalculatorApp-[^"']+\.js/i);
+  assert.match(html, /CalculatorWorkspace-[^"']+\.js/i);
   assert.match(source, /Private browser engine/i);
   assert.match(source, /isAashto && result\.e_note/);
   assert.match(source, /Select LandXML/i);

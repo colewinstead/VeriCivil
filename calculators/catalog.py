@@ -50,11 +50,14 @@ _STONE_MODULES = [
 ]
 
 _GUARDRAIL_ROOT = "calculators/guardrail/upstream/"
-_GUARDRAIL_SOURCE = json.loads((Path(__file__).parent / "guardrail/upstream/source.json").read_text())
+_GUARDRAIL_DIRECTORY = Path(__file__).parent / "guardrail/upstream"
+_GUARDRAIL_SOURCE = json.loads((_GUARDRAIL_DIRECTORY / "source.json").read_text())
 _GUARDRAIL_MODULES = [
     "vericivil_service.py", "calculators/__init__.py", "calculators/guardrail/__init__.py",
-    "calculators/guardrail/service.py", _GUARDRAIL_ROOT + "source.json",
-    *[_GUARDRAIL_ROOT + name for name in _GUARDRAIL_SOURCE["sha256"] if name.endswith(".py")],
+    "commercial_entitlements.py", "criteria_info.py", "tdot_criteria.py", "aashto_criteria.py",
+    "calculators/guardrail/service.py", "calculators/guardrail/drawing_service.py",
+    _GUARDRAIL_ROOT + "source.json",
+    *[_GUARDRAIL_ROOT + path.name for path in sorted(_GUARDRAIL_DIRECTORY.glob("guardrail_*.py"))],
 ]
 
 
@@ -100,9 +103,9 @@ CALCULATORS: tuple[dict[str, Any], ...] = (
         "engine_version": _GUARDRAIL_SOURCE["version"], "route": "/calculators/guardrail",
         "runtime": {
             "modules": _GUARDRAIL_MODULES,
-            "assets": [_GUARDRAIL_ROOT + name for name in _GUARDRAIL_SOURCE["sha256"] if name.endswith(".pdf")],
+            "assets": [_GUARDRAIL_ROOT + name for name in ("LICENSE", "gr manual.pdf", "GR-4.pdf", "GR-4a.pdf")],
             "pyodide_packages": ["micropip", "Pillow", "fonttools", "matplotlib"],
-            "micropip_packages": ["reportlab==4.4.7", "pypdf==5.9.0"],
+            "micropip_packages": ["reportlab==4.4.7", "pypdf==5.9.0", "ezdxf==1.4.4"],
         },
     },
 )

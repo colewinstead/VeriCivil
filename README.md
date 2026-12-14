@@ -76,16 +76,40 @@ The first browser visit downloads the Python runtime and required packages. Calc
 
 ### Desktop development
 
-After installing the web dependencies, download Electron and launch the desktop workspace:
+Use the Electron preview to test UI changes in a temporary Windows app window. The preview opens with the installed Electron runtime, loads bundled files directly from `desktop/app/`, and runs calculations locally. Close the window before rebuilding.
 
-```sh
-node web/node_modules/electron/install.js
-npm --prefix web run desktop:dev
+#### Prepare and open the preview
+
+From the repository root in PowerShell with Python 3.11+ and Node.js 24, run this with internet access to install the dependencies and open the preview. Node uses the Windows certificate store during setup.
+
+```powershell
+$previousNodeOptions = $env:NODE_OPTIONS
+try {
+    $env:NODE_OPTIONS = ("$previousNodeOptions --use-system-ca").Trim()
+    npm --prefix web ci --ignore-scripts
+    if ($LASTEXITCODE -ne 0) { throw "Web dependency install failed." }
+    node web/node_modules/electron/install.js
+    if ($LASTEXITCODE -ne 0) { throw "Electron download failed." }
+    npm --prefix web run desktop:dev
+    if ($LASTEXITCODE -ne 0) { throw "Desktop preview failed." }
+} finally {
+    $env:NODE_OPTIONS = $previousNodeOptions
+}
 ```
 
-This builds and opens the native window. It does not watch for edits; close the app and rerun after changes. The first build needs internet access to bundle the offline runtime.
+To reopen the prepared preview without rebuilding, run `node web/desktop/run.mjs`.
 
-See the [desktop guide](desktop/README.md) for packaging, installers, the neutral **Superelevation Calculator** edition, local recovery, and updates. Desktop releases focus on unsigned Windows x64 installers and portable previews. Code signing work and Mac desktop builds are paused. Windows installers support user-approved updates; portable builds require manual replacement. Check the [download page](https://vericivil.com/downloads) and [code signing policy](https://vericivil.com/code-signing) for distribution status.
+#### Rebuild the desktop interface while disconnected
+
+Keep `web/node_modules/` and `desktop/app/` from the setup above. After editing the React or CSS files, run these commands from the repository root to rebuild the screen and reopen it while disconnected:
+
+```powershell
+node web/node_modules/vite/bin/vite.js build --config web/desktop/vite.config.ts --emptyOutDir false
+if ($LASTEXITCODE -ne 0) { throw "Desktop interface build failed." }
+node web/desktop/run.mjs
+```
+
+This keeps the bundled Python runtime in place. For changes to the Python engine or desktop shell, rerun `npm --prefix web run desktop:dev` while connected. Runtime dependency changes require preparation again. The full preview build contacts PyPI for wheel metadata even when the wheel files are cached.
 
 ## Engineering notes
 
@@ -193,9 +217,10 @@ See [`AGENTS.md`](AGENTS.md) for repository policy and the [release checklist](d
 ## License
 
 Project code is licensed under the [MIT License](LICENSE), copyright © 2026 Cole Winstead. Third-party dependencies and source materials retain their own terms; the project license does not resolve the AASHTO data redistribution limits described above.
-## Guardrail browser integration
+## Guardrail integration
 
-The free Guardrail browser workspace uses a pinned, unchanged engine from the
-separately maintained Guardrail Calculator repository. See
-[integration and update instructions](docs/GUARDRAIL_BROWSER.md) for ownership,
-project files, supported PDFs and validation limits.
+Guardrail runs in the shared roadway workspace on the web and in both Windows
+editions. The web includes free calculations, project files and PDF reports.
+DXF drawings and LandXML overlays require Pro on the web and are free offline
+on Windows. See the [Guardrail integration guide](docs/GUARDRAIL_BROWSER.md)
+for project compatibility, source history and validation.

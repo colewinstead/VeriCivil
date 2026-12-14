@@ -98,6 +98,11 @@ async function start() {
     if (selected.canceled || !selected.filePath) return 'cancelled';
     await saveAtomically(selected.filePath, file.data);
     if (isProject) { currentFile = selected.filePath; await projects.remember(currentFile); buildMenu(); }
+    if (payload.openAfterSave === true && file.extension === 'pdf' &&
+        path.extname(selected.filePath).toLowerCase() === '.pdf') {
+      const error = await shell.openPath(selected.filePath);
+      if (error) dialog.showErrorBox('PDF saved', 'The PDF viewer could not open the saved file.');
+    }
     return 'saved';
   });
   handle('desktop:ready', () => {

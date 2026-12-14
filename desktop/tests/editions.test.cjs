@@ -10,7 +10,7 @@ test('editions preserve branded defaults and isolate installed identities, outpu
   assert.equal(branded.profileDirectory, 'VeriCivil Superelevation');
   assert.equal(branded.appDirectory, 'app');
   assert.equal(branded.projectExtension, 'vericivil');
-  assert.equal(neutral.productName, 'Superelevation Calculator');
+  assert.equal(neutral.productName, 'Roadway Design Calculator');
   assert.equal(neutral.projectExtension, 'json');
   for (const field of ['appId', 'previewAppId', 'profileDirectory', 'appDirectory', 'installerDirectory', 'previewDirectory', 'executableName', 'artifactPrefix', 'previewArtifactPrefix', 'packageName']) assert.notEqual(branded[field], neutral[field], field);
   // electron-builder derives updaterCacheDirName from packageName.
