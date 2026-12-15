@@ -107,7 +107,7 @@ app.whenReady().then(async () => {
   await wait("!!document.querySelector('.guardrail-results')");
   await change("clear_zone_criteria", "3r");
   assert.equal(await js("!!document.querySelector('.guardrail-results')"), false, "Changing criteria hides stale results");
-  await wait("Array.from(document.querySelectorAll('.guardrail-help')).some(p=>p.textContent.includes('LA used: 14.0000 ft'))");
+  await wait("Array.from(document.querySelectorAll('.guardrail-inputs .calculator-help')).some(p=>p.textContent.includes('LA used: 14.0000 ft'))");
   const threeRSaved = await takeDownload("Save roadway project…");
   assert.equal(JSON.parse(threeRSaved.toString()).calculators.guardrail.values.clear_zone_criteria, "3r");
   await change("speed", "70");
