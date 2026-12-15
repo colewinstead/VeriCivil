@@ -17,7 +17,7 @@ Publish the released `main` source to the existing Site. Invocation authorizes d
 ## Build and publish
 
 1. Follow the currently available Sites skill and its supported source, build, and packaging helper. Reuse a clean checkout at the released commit; create a temporary checkout only when needed to preserve local work.
-2. Build the Sites production output from that source. Install declared dependencies only when missing. Do not substitute the GitHub browser archive unless it meets the current Sites archive requirements.
+2. Build the Sites production output from that source. Install declared dependencies only when missing. Do not substitute the GitHub browser archive unless it meets the current Sites archive requirements. On Windows, check the generated Worker for local drive paths in font URLs before saving. If present, use the checksum-verified browser release for the same commit after confirming its hosting manifest, Worker entry point, web font URLs and assets match the deployment requirements. Package that output through the Sites helper. Verify a live font request returns HTTP 200.
 3. Inspect the existing Site and hosted environment-variable names. Preserve its configuration and secrets; do not upload local environment files or credentials.
 4. Obtain a short-lived source credential when the helper needs it, keeping it out of output, files, command history, and Git configuration. Follow the helper's credential input protocol.
 5. Synchronize the released source and package its build using the Sites helper. Save the verified pushed source commit and matching archive, then deploy that saved version at the existing access level. Never create a replacement Site.
