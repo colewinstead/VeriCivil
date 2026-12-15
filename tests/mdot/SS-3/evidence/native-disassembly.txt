@@ -1,0 +1,132 @@
+  40d7c7: a1 4c 2b 5b 00               	mov	eax, dword ptr [0x5b2b4c]
+  40d7cc: ba 00 00 60 40               	mov	edx, 0x40600000
+  40d824: a1 50 2b 5b 00               	mov	eax, dword ptr [0x5b2b50]
+  40d829: ba c9 76 5e 3f               	mov	edx, 0x3f5e76c9
+  40d881: a1 54 2b 5b 00               	mov	eax, dword ptr [0x5b2b54]
+  40d886: ba 00 00 98 42               	mov	edx, 0x42980000
+  40dbec: a1 4c 2b 5b 00               	mov	eax, dword ptr [0x5b2b4c]
+  40dbf1: ba 21 b0 82 40               	mov	edx, 0x4082b021
+  40dc49: a1 50 2b 5b 00               	mov	eax, dword ptr [0x5b2b50]
+  40dc4e: ba db f9 8e 3f               	mov	edx, 0x3f8ef9db
+  40dca6: a1 54 2b 5b 00               	mov	eax, dword ptr [0x5b2b54]
+  40dcab: ba 00 00 ae 42               	mov	edx, 0x42ae0000
+  40e011: a1 4c 2b 5b 00               	mov	eax, dword ptr [0x5b2b4c]
+  40e016: ba 10 58 95 40               	mov	edx, 0x40955810
+  40e06e: a1 50 2b 5b 00               	mov	eax, dword ptr [0x5b2b50]
+  40e073: ba ae 47 b1 3f               	mov	edx, 0x3fb147ae
+  40e0cb: a1 54 2b 5b 00               	mov	eax, dword ptr [0x5b2b54]
+  40e0d0: ba 00 00 bc 42               	mov	edx, 0x42bc0000
+  40e436: a1 4c 2b 5b 00               	mov	eax, dword ptr [0x5b2b4c]
+  40e43b: ba 00 00 a8 40               	mov	edx, 0x40a80000
+  40e493: a1 50 2b 5b 00               	mov	eax, dword ptr [0x5b2b50]
+  40e498: ba 54 e3 d5 3f               	mov	edx, 0x3fd5e354
+  40e4f0: a1 54 2b 5b 00               	mov	eax, dword ptr [0x5b2b54]
+  40e4f5: ba 00 00 d2 42               	mov	edx, 0x42d20000
+  40e85b: a1 4c 2b 5b 00               	mov	eax, dword ptr [0x5b2b4c]
+  40e860: ba 21 b0 ba 40               	mov	edx, 0x40bab021
+  40e8b8: a1 50 2b 5b 00               	mov	eax, dword ptr [0x5b2b50]
+  40e8bd: ba 1b 2f fd 3f               	mov	edx, 0x3ffd2f1b
+  40e915: a1 54 2b 5b 00               	mov	eax, dword ptr [0x5b2b54]
+  40e91a: ba 00 00 e8 42               	mov	edx, 0x42e80000
+  40ec80: a1 4c 2b 5b 00               	mov	eax, dword ptr [0x5b2b4c]
+  40ec85: ba 10 58 cd 40               	mov	edx, 0x40cd5810
+  40ecdd: a1 50 2b 5b 00               	mov	eax, dword ptr [0x5b2b50]
+  40ece2: ba 1f 85 13 40               	mov	edx, 0x4013851f
+  40ed3a: a1 54 2b 5b 00               	mov	eax, dword ptr [0x5b2b54]
+  40ed3f: ba 00 00 f6 42               	mov	edx, 0x42f60000
+  40f0a5: a1 4c 2b 5b 00               	mov	eax, dword ptr [0x5b2b4c]
+  40f0aa: ba 00 00 e0 40               	mov	edx, 0x40e00000
+  40f102: a1 50 2b 5b 00               	mov	eax, dword ptr [0x5b2b50]
+  40f107: ba 9a 99 29 40               	mov	edx, 0x4029999a
+  40f15f: a1 54 2b 5b 00               	mov	eax, dword ptr [0x5b2b54]
+  40f164: ba 00 00 07 43               	mov	edx, 0x43070000
+  40f4ca: a1 4c 2b 5b 00               	mov	eax, dword ptr [0x5b2b4c]
+  40f4cf: ba f0 a7 f2 40               	mov	edx, 0x40f2a7f0
+  40f527: a1 50 2b 5b 00               	mov	eax, dword ptr [0x5b2b50]
+  40f52c: ba 25 06 41 40               	mov	edx, 0x40410625
+  40f584: a1 54 2b 5b 00               	mov	eax, dword ptr [0x5b2b54]
+  40f589: ba 00 00 12 43               	mov	edx, 0x43120000
+  40f8ef: a1 4c 2b 5b 00               	mov	eax, dword ptr [0x5b2b4c]
+  40f8f4: ba 08 ac 02 41               	mov	edx, 0x4102ac08
+  40f94c: a1 50 2b 5b 00               	mov	eax, dword ptr [0x5b2b50]
+  40f951: ba 5e ba 59 40               	mov	edx, 0x4059ba5e
+  40f9a9: a1 54 2b 5b 00               	mov	eax, dword ptr [0x5b2b54]
+  40f9ae: ba 00 00 19 43               	mov	edx, 0x43190000
+  40fd14: a1 4c 2b 5b 00               	mov	eax, dword ptr [0x5b2b4c]
+  40fd19: ba 00 00 0c 41               	mov	edx, 0x410c0000
+  40fd71: a1 50 2b 5b 00               	mov	eax, dword ptr [0x5b2b50]
+  40fd76: ba 81 95 73 40               	mov	edx, 0x40739581
+  40fdce: a1 54 2b 5b 00               	mov	eax, dword ptr [0x5b2b54]
+  40fdd3: ba 00 00 24 43               	mov	edx, 0x43240000
+  410139: a1 4c 2b 5b 00               	mov	eax, dword ptr [0x5b2b4c]
+  41013e: ba 00 00 48 40               	mov	edx, 0x40480000
+  410196: a1 50 2b 5b 00               	mov	eax, dword ptr [0x5b2b50]
+  41019b: ba 48 e1 5a 3f               	mov	edx, 0x3f5ae148
+  4101f3: a1 54 2b 5b 00               	mov	eax, dword ptr [0x5b2b54]
+  4101f8: ba 00 00 98 42               	mov	edx, 0x42980000
+  41055e: a1 4c 2b 5b 00               	mov	eax, dword ptr [0x5b2b4c]
+  410563: ba df 4f 65 40               	mov	edx, 0x40654fdf
+  4105bb: a1 50 2b 5b 00               	mov	eax, dword ptr [0x5b2b50]
+  4105c0: ba 48 e1 8a 3f               	mov	edx, 0x3f8ae148
+  410618: a1 54 2b 5b 00               	mov	eax, dword ptr [0x5b2b54]
+  41061d: ba 00 00 a6 42               	mov	edx, 0x42a60000
+  410983: a1 4c 2b 5b 00               	mov	eax, dword ptr [0x5b2b4c]
+  410988: ba 10 58 81 40               	mov	edx, 0x40815810
+  4109e0: a1 50 2b 5b 00               	mov	eax, dword ptr [0x5b2b50]
+  4109e5: ba f2 d2 ad 3f               	mov	edx, 0x3fadd2f2
+  410a3d: a1 54 2b 5b 00               	mov	eax, dword ptr [0x5b2b54]
+  410a42: ba 00 00 bc 42               	mov	edx, 0x42bc0000
+  410da8: a1 4c 2b 5b 00               	mov	eax, dword ptr [0x5b2b4c]
+  410dad: ba db f9 8e 40               	mov	edx, 0x408ef9db
+  410e05: a1 50 2b 5b 00               	mov	eax, dword ptr [0x5b2b50]
+  410e0a: ba 9c c4 d0 3f               	mov	edx, 0x3fd0c49c
+  410e62: a1 54 2b 5b 00               	mov	eax, dword ptr [0x5b2b54]
+  410e67: ba 00 00 ca 42               	mov	edx, 0x42ca0000
+  4111cd: a1 4c 2b 5b 00               	mov	eax, dword ptr [0x5b2b4c]
+  4111d2: ba 0e 2d 9e 40               	mov	edx, 0x409e2d0e
+  41122a: a1 50 2b 5b 00               	mov	eax, dword ptr [0x5b2b50]
+  41122f: ba 75 93 f8 3f               	mov	edx, 0x3ff89375
+  411287: a1 54 2b 5b 00               	mov	eax, dword ptr [0x5b2b54]
+  41128c: ba 00 00 e2 42               	mov	edx, 0x42e20000
+  4115f2: a1 4c 2b 5b 00               	mov	eax, dword ptr [0x5b2b4c]
+  4115f7: ba 10 58 ad 40               	mov	edx, 0x40ad5810
+  41164f: a1 50 2b 5b 00               	mov	eax, dword ptr [0x5b2b50]
+  411654: ba 4c 37 11 40               	mov	edx, 0x4011374c
+  4116ac: a1 54 2b 5b 00               	mov	eax, dword ptr [0x5b2b54]
+  4116b1: ba 00 00 f0 42               	mov	edx, 0x42f00000
+  411a17: a1 4c 2b 5b 00               	mov	eax, dword ptr [0x5b2b4c]
+  411a1c: ba f0 a7 ba 40               	mov	edx, 0x40baa7f0
+  411a74: a1 50 2b 5b 00               	mov	eax, dword ptr [0x5b2b50]
+  411a79: ba cd cc 24 40               	mov	edx, 0x4024cccd
+  411ad1: a1 54 2b 5b 00               	mov	eax, dword ptr [0x5b2b54]
+  411ad6: ba 00 00 02 43               	mov	edx, 0x43020000
+  411e3c: a1 4c 2b 5b 00               	mov	eax, dword ptr [0x5b2b4c]
+  411e41: ba f0 a7 ca 40               	mov	edx, 0x40caa7f0
+  411e99: a1 50 2b 5b 00               	mov	eax, dword ptr [0x5b2b50]
+  411e9e: ba f2 d2 3d 40               	mov	edx, 0x403dd2f2
+  411ef6: a1 54 2b 5b 00               	mov	eax, dword ptr [0x5b2b54]
+  411efb: ba 00 00 0b 43               	mov	edx, 0x430b0000
+  412261: a1 4c 2b 5b 00               	mov	eax, dword ptr [0x5b2b4c]
+  412266: ba 00 00 e8 40               	mov	edx, 0x40e80000
+  4122be: a1 50 2b 5b 00               	mov	eax, dword ptr [0x5b2b50]
+  4122c3: ba c3 f5 70 40               	mov	edx, 0x4070f5c3
+  41231b: a1 54 2b 5b 00               	mov	eax, dword ptr [0x5b2b54]
+  412320: ba 00 00 1c 43               	mov	edx, 0x431c0000
+  413a3c: a1 54 2b 5b 00               	mov	eax, dword ptr [0x5b2b54]
+  413a41: ba 00 00 f8 41               	mov	edx, 0x41f80000
+  41483b: a1 4c 2b 5b 00               	mov	eax, dword ptr [0x5b2b4c]
+  414840: ba 00 00 48 40               	mov	edx, 0x40480000
+  414898: a1 50 2b 5b 00               	mov	eax, dword ptr [0x5b2b50]
+  41489d: ba 0a d7 23 3f               	mov	edx, 0x3f23d70a
+  414c7c: a1 4c 2b 5b 00               	mov	eax, dword ptr [0x5b2b4c]
+  414c81: ba 36 ab 5a 40               	mov	edx, 0x405aab36
+  414cd9: a1 50 2b 5b 00               	mov	eax, dword ptr [0x5b2b50]
+  414cde: ba 1f 85 2b 3f               	mov	edx, 0x3f2b851f
+  4150bd: a1 4c 2b 5b 00               	mov	eax, dword ptr [0x5b2b4c]
+  4150c2: ba 00 00 80 40               	mov	edx, 0x40800000
+  41511a: a1 50 2b 5b 00               	mov	eax, dword ptr [0x5b2b50]
+  41511f: ba a4 70 3d 3f               	mov	edx, 0x3f3d70a4
+  4154fe: a1 4c 2b 5b 00               	mov	eax, dword ptr [0x5b2b4c]
+  415503: ba 00 00 40 40               	mov	edx, 0x40400000
+  41555b: a1 50 2b 5b 00               	mov	eax, dword ptr [0x5b2b50]
+  415560: ba 52 b8 1e 3f               	mov	edx, 0x3f1eb852

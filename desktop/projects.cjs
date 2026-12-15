@@ -7,6 +7,11 @@ function projectContent(content) {
   if (typeof content !== 'string' || Buffer.byteLength(content) > MAX_PROJECT_BYTES) throw new Error('Project exceeds 64 MiB.');
   const project = JSON.parse(content);
   const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+  if (object(project) && project.format === undefined && (
+    (['ss2a-project-v1', 'ss3-project-v1'].includes(project.schema) && Array.isArray(project.inlets)) ||
+    (['jb1-project-v1', 'jb-project-v1'].includes(project.schema) && Array.isArray(project.boxes)) ||
+    (project.app === 'StrExc' && project.version === 1 && Array.isArray(project.pipes))
+  )) return content;
   if (!object(project) || !Number.isInteger(project.version)) throw new Error('Select a valid saved roadway project.');
   if (project.format === 'vericivil.workspace' && project.version === 8 && object(project.calculators) && object(project.landxml)) return content;
   if (project.format === 'vericivil.guardrail' && project.version === 1 && object(project.values)) return content;
@@ -34,7 +39,7 @@ class Projects {
     await saveAtomically(path.join(this.directory, 'recent.json'), JSON.stringify(this.recent));
   }
   async read(file) {
-    if (!path.isAbsolute(file) || !['.json', '.vericivil'].includes(path.extname(file).toLowerCase())) throw new Error('Select a saved superelevation project.');
+    if (!path.isAbsolute(file) || !['.json', '.vericivil'].includes(path.extname(file).toLowerCase())) throw new Error('Select a saved roadway project.');
     const stat = await fs.stat(file);
     if (!stat.isFile() || stat.size > MAX_PROJECT_BYTES) throw new Error('Project exceeds 64 MiB or is not a file.');
     const content = projectContent(await fs.readFile(file, 'utf8'));

@@ -25,9 +25,9 @@ export default function CalculatorCards() {
             <span>{calculator.category}</span>
             <b>{calculator.access}</b>
           </div>
-          <div className="calculator-card-image">
+          {calculatorImages[calculator.id] && <div className="calculator-card-image">
             <img src={calculatorImages[calculator.id].src} alt={calculatorImages[calculator.id].alt} />
-          </div>
+          </div>}
           <h3>{calculator.short_title}</h3>
           <p>{calculator.description}</p>
           <div className="calculator-card-action"><span>{calculator.id === "superelevation" ? "Open professional workspace" : calculator.id === "guardrail" ? "Open free guardrail calculator" : "Open free quantity tool"}</span><b>↗</b></div>

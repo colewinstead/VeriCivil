@@ -108,6 +108,26 @@ CALCULATORS: tuple[dict[str, Any], ...] = (
             "micropip_packages": ["reportlab==4.4.7", "pypdf==5.9.0", "ezdxf==1.4.4"],
         },
     },
+    *(
+        {
+            "id": tool, "slug": slug, "title": title, "short_title": short,
+            "description": description, "category": "MDOT Drainage", "status": "available",
+            "access": "Free", "engine_version": "1.0.0", "route": f"/calculators/{slug}",
+            "runtime": {
+                "modules": ["vericivil_service.py", "calculators/__init__.py",
+                            "calculators/mdot/__init__.py", "calculators/mdot/engine.py",
+                            "calculators/mdot/junction.py", "calculators/mdot/service.py"],
+                "assets": ["calculators/mdot/tables.json"],
+                "pyodide_packages": [], "micropip_packages": [],
+            },
+        }
+        for tool, slug, short, title, description in (
+            ('ss2a', 'ss-2a', 'SS-2A', 'Storm Sewer Inlets · SS-2A', 'Calculate concrete and steel with pipe deductions and concrete pavement adjustments.'),
+            ('ss3', 'ss-3', 'SS-3 / SS-4', 'Storm Sewer Inlets · SS-3 / SS-4', 'Check inlet heights and schedule concrete, steel, grates and frames.'),
+            ('junction', 'junction-boxes', 'Junction Boxes', 'Junction Boxes · JB-1 / JB-2', 'Review concrete, reinforcing steel and bar schedules for mixed box types.'),
+            ('excavation', 'structure-excavation', 'Structure Excavation', 'Structure Excavation', 'Estimate trench and flared-end quantities and export an Excel schedule.'),
+        )
+    ),
 )
 
 

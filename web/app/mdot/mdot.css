@@ -1,0 +1,159 @@
+.mdot section,
+.mdot summary,
+.mdot-actions {
+  margin: 1.25rem 0;
+}
+.mdot summary {
+  font-weight: 650;
+  cursor: pointer;
+}
+.mdot .mdot-inputs,
+.mdot .mdot-scroll {
+  min-width: 0;
+}
+.mdot .mdot-scroll {
+  overflow: auto;
+  max-height: 42vh;
+}
+.mdot table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+.mdot th,
+.mdot td {
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+  padding: 0.65rem 0.45rem;
+}
+.mdot tr > :first-child {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.mdot tr[aria-current="true"] {
+  background: var(--raised);
+}
+.mdot tfoot {
+  color: var(--teal);
+}
+.mdot td button {
+  color: var(--teal);
+  border: 0;
+  padding: 0;
+  background: none;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.mdot-detail p {
+  font-size: 0.88rem;
+  line-height: 1.5;
+  margin: 0.5rem 0;
+}
+.mdot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.mdot-actions select {
+  flex: 1 1 10rem;
+}
+.mdot-opening {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 0.7rem;
+  grid-template-columns: 1fr 4rem auto;
+}
+.mdot-opening :is(input, select),
+.mdot-actions select {
+  min-width: 0;
+  max-width: 100%;
+  color: var(--ink);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  padding: 0.6rem;
+  border-radius: 6px;
+}
+.mdot [role="alert"] {
+  color: var(--red);
+}
+.mdot-print {
+  display: none;
+}
+.mdot-plan {
+  margin: 1rem 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.mdot-plan svg {
+  width: 100%;
+  max-height: 250px;
+}
+.mdot-plan .box-wall {
+  fill: var(--line);
+  stroke: currentColor;
+}
+.mdot-plan .box-interior,
+.mdot-plan .pipe {
+  fill: var(--panel);
+  stroke: var(--teal);
+  stroke-width: 2;
+}
+.mdot-plan .flow-line,
+.mdot-plan .dim-line,
+.mdot-plan .pipe-axis {
+  fill: none;
+  stroke: currentColor;
+}
+.mdot-plan .pipe-axis {
+  stroke-dasharray: 5 4;
+}
+.mdot-plan text {
+  fill: var(--ink);
+  font-size: 16px;
+}
+@media print {
+  .mdot-plan {
+    display: none;
+  }
+  body:has(.roadway-calculator:not([hidden]) .mdot)
+    :is(
+      .platform-nav,
+      .roadway-workspace-toolbar,
+      .desktop-toolbar,
+      .mdot-actions,
+      .mdot-inputs,
+      .mdot-screen,
+      .calculator-runtime,
+      .mdot [role="status"],
+      header:not(.calculator-header),
+      footer
+    ) {
+    display: none !important;
+  }
+  body:has(.roadway-calculator:not([hidden]) .mdot),
+  body:has(.roadway-calculator:not([hidden]) .mdot) * {
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+    color: black !important;
+    background: white !important;
+  }
+  .mdot .calculator-workspace,
+  .mdot-print {
+    display: block;
+  }
+  .mdot,
+  .mdot .calculator-review {
+    border: 0;
+    padding: 0;
+  }
+  .mdot .mdot-detail,
+  .mdot tr {
+    break-inside: avoid;
+  }
+  .mdot tfoot {
+    display: table-row-group;
+  }
+}
