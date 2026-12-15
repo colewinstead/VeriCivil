@@ -377,7 +377,7 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
           <button type="button" className="primary" disabled={!result || runtime !== "ready" || busy} onClick={() => void exportFile("export_pdf")}>{desktop ? "Save calculation PDF…" : "Download calculation PDF"}</button>
           {desktop && <label><input type="checkbox" checked={openPdf} onChange={event => setOpenPdf(event.target.checked)} /> Open PDF after saving</label>}
         </fieldset>
-        <section className="guardrail-method"><h3>Source &amp; applicability</h3><p>{manifest.references.TABLE_9_6_A}. {clearzone ? manifest.references[threeR ? "TABLE_12_2_B" : "TABLE_9_2_A"] : "LA is entered directly."}</p><p>{manifest.limitations}</p><a href={`https://github.com/colewinstead/Guardrail-Calculator/tree/${manifest.source_commit}`} target="_blank" rel="noreferrer">Guardrail {manifest.calculation_engine_version} · source {manifest.source_commit.slice(0, 7)}</a></section>
+        <section className="guardrail-method"><h3>Source &amp; applicability</h3><p>{manifest.references.TABLE_9_6_A}. {clearzone ? manifest.references[threeR ? "TABLE_12_2_B" : "TABLE_9_2_A"].replace(" (existing simplified transcription)", "") : "LA is entered directly."}</p></section>
       </aside>
     </div>
   </main>;
