@@ -1,0 +1,550 @@
+{
+  "ss2a": [
+    {
+      "id": 1,
+      "label": "15 in. round",
+      "deduction": 0.03840000182390213
+    },
+    {
+      "id": 2,
+      "label": "18 in. round",
+      "deduction": 0.05339999869465828
+    },
+    {
+      "id": 3,
+      "label": "24 in. round",
+      "deduction": 0.09099999815225601
+    },
+    {
+      "id": 4,
+      "label": "30 in. round",
+      "deduction": 0.13830000162124634
+    },
+    {
+      "id": 5,
+      "label": "36 in. round",
+      "deduction": 0.19550000131130219
+    },
+    {
+      "id": 6,
+      "label": "42 in. round",
+      "deduction": 0.26269999146461487
+    },
+    {
+      "id": 7,
+      "label": "48 in. round",
+      "deduction": 0.33980000019073486
+    },
+    {
+      "id": 8,
+      "label": "54 in. round",
+      "deduction": 0.42669999599456787
+    },
+    {
+      "id": 9,
+      "label": "60 in. round",
+      "deduction": 0.5235999822616577
+    },
+    {
+      "id": 10,
+      "label": "66 in. round",
+      "deduction": 0.6304000020027161
+    },
+    {
+      "id": 11,
+      "label": "72 in. round",
+      "deduction": 0.746999979019165
+    },
+    {
+      "id": 12,
+      "label": "22 \u00d7 13 in. arch",
+      "deduction": 0.05299999937415123
+    },
+    {
+      "id": 13,
+      "label": "29 \u00d7 19 in. arch",
+      "deduction": 0.08699999749660492
+    },
+    {
+      "id": 14,
+      "label": "36 \u00d7 23 in. arch",
+      "deduction": 0.1289999932050705
+    },
+    {
+      "id": 15,
+      "label": "44 \u00d7 27 in. arch",
+      "deduction": 0.1850000023841858
+    },
+    {
+      "id": 16,
+      "label": "51 \u00d7 31 in. arch",
+      "deduction": 0.24500000476837158
+    },
+    {
+      "id": 17,
+      "label": "58 \u00d7 36 in. arch",
+      "deduction": 0.3179999887943268
+    },
+    {
+      "id": 18,
+      "label": "65 \u00d7 40 in. arch",
+      "deduction": 0.39399999380111694
+    },
+    {
+      "id": 19,
+      "label": "73 \u00d7 45 in. arch",
+      "deduction": 0.48899999260902405
+    }
+  ],
+  "SS-3": [
+    {
+      "id": 1,
+      "label": "18 in. round",
+      "minHeight": 3.5,
+      "baseConcrete": 0.869,
+      "baseSteel": 76
+    },
+    {
+      "id": 2,
+      "label": "24 in. round",
+      "minHeight": 4.084,
+      "baseConcrete": 1.117,
+      "baseSteel": 87
+    },
+    {
+      "id": 3,
+      "label": "30 in. round",
+      "minHeight": 4.667,
+      "baseConcrete": 1.385,
+      "baseSteel": 94
+    },
+    {
+      "id": 4,
+      "label": "36 in. round",
+      "minHeight": 5.25,
+      "baseConcrete": 1.671,
+      "baseSteel": 105
+    },
+    {
+      "id": 5,
+      "label": "42 in. round",
+      "minHeight": 5.834,
+      "baseConcrete": 1.978,
+      "baseSteel": 116
+    },
+    {
+      "id": 6,
+      "label": "48 in. round",
+      "minHeight": 6.417,
+      "baseConcrete": 2.305,
+      "baseSteel": 123
+    },
+    {
+      "id": 7,
+      "label": "54 in. round",
+      "minHeight": 7,
+      "baseConcrete": 2.65,
+      "baseSteel": 135
+    },
+    {
+      "id": 8,
+      "label": "60 in. round",
+      "minHeight": 7.583,
+      "baseConcrete": 3.016,
+      "baseSteel": 146
+    },
+    {
+      "id": 9,
+      "label": "66 in. round",
+      "minHeight": 8.167,
+      "baseConcrete": 3.402,
+      "baseSteel": 153
+    },
+    {
+      "id": 10,
+      "label": "72 in. round",
+      "minHeight": 8.75,
+      "baseConcrete": 3.806,
+      "baseSteel": 164
+    },
+    {
+      "id": 11,
+      "label": "22 \u00d7 13 in. arch",
+      "minHeight": 3.125,
+      "baseConcrete": 0.855,
+      "baseSteel": 76
+    },
+    {
+      "id": 12,
+      "label": "29 \u00d7 19 in. arch",
+      "minHeight": 3.583,
+      "baseConcrete": 1.085,
+      "baseSteel": 83
+    },
+    {
+      "id": 13,
+      "label": "36 \u00d7 23 in. arch",
+      "minHeight": 4.042,
+      "baseConcrete": 1.358,
+      "baseSteel": 94
+    },
+    {
+      "id": 14,
+      "label": "44 \u00d7 27 in. arch",
+      "minHeight": 4.468,
+      "baseConcrete": 1.631,
+      "baseSteel": 101
+    },
+    {
+      "id": 15,
+      "label": "51 \u00d7 31 in. arch",
+      "minHeight": 4.943,
+      "baseConcrete": 1.942,
+      "baseSteel": 113
+    },
+    {
+      "id": 16,
+      "label": "58 \u00d7 36 in. arch",
+      "minHeight": 5.417,
+      "baseConcrete": 2.269,
+      "baseSteel": 120
+    },
+    {
+      "id": 17,
+      "label": "65 \u00d7 40 in. arch",
+      "minHeight": 5.833,
+      "baseConcrete": 2.575,
+      "baseSteel": 130
+    },
+    {
+      "id": 18,
+      "label": "73 \u00d7 45 in. arch",
+      "minHeight": 6.333,
+      "baseConcrete": 2.966,
+      "baseSteel": 139
+    },
+    {
+      "id": 19,
+      "label": "88 \u00d7 54 in. arch",
+      "minHeight": 7.25,
+      "baseConcrete": 3.765,
+      "baseSteel": 156
+    }
+  ],
+  "SS-4": [
+    {
+      "id": 1,
+      "label": "15 in. round",
+      "minHeight": 3.125,
+      "baseConcrete": 0.64,
+      "baseSteel": 31
+    },
+    {
+      "id": 2,
+      "label": "18 in. round",
+      "minHeight": 3.4167,
+      "baseConcrete": 0.67,
+      "baseSteel": 31
+    },
+    {
+      "id": 3,
+      "label": "24 in. round",
+      "minHeight": 4,
+      "baseConcrete": 0.74,
+      "baseSteel": 31
+    },
+    {
+      "id": 4,
+      "label": "22 \u00d7 13 in. arch",
+      "minHeight": 3,
+      "baseConcrete": 0.62,
+      "baseSteel": 31
+    }
+  ],
+  "junction": [
+    {
+      "id": "18x18",
+      "label": "18\u2033 circular",
+      "span": 18,
+      "rise": 18,
+      "thickness": 2.5,
+      "deduction6": 0.053,
+      "deduction8": 0.071
+    },
+    {
+      "id": "24x24",
+      "label": "24\u2033 circular",
+      "span": 24,
+      "rise": 24,
+      "thickness": 3,
+      "deduction6": 0.091,
+      "deduction8": 0.121
+    },
+    {
+      "id": "30x30",
+      "label": "30\u2033 circular",
+      "span": 30,
+      "rise": 30,
+      "thickness": 3.5,
+      "deduction6": 0.138,
+      "deduction8": 0.184
+    },
+    {
+      "id": "36x36",
+      "label": "36\u2033 circular",
+      "span": 36,
+      "rise": 36,
+      "thickness": 4,
+      "deduction6": 0.196,
+      "deduction8": 0.261
+    },
+    {
+      "id": "42x42",
+      "label": "42\u2033 circular",
+      "span": 42,
+      "rise": 42,
+      "thickness": 4.5,
+      "deduction6": 0.263,
+      "deduction8": 0.35
+    },
+    {
+      "id": "48x48",
+      "label": "48\u2033 circular",
+      "span": 48,
+      "rise": 48,
+      "thickness": 5,
+      "deduction6": null,
+      "deduction8": 0.453
+    },
+    {
+      "id": "54x54",
+      "label": "54\u2033 circular",
+      "span": 54,
+      "rise": 54,
+      "thickness": 5.5,
+      "deduction6": null,
+      "deduction8": 0.569
+    },
+    {
+      "id": "60x60",
+      "label": "60\u2033 circular",
+      "span": 60,
+      "rise": 60,
+      "thickness": 6,
+      "deduction6": null,
+      "deduction8": 0.699
+    },
+    {
+      "id": "66x66",
+      "label": "66\u2033 circular",
+      "span": 66,
+      "rise": 66,
+      "thickness": 6.5,
+      "deduction6": null,
+      "deduction8": 0.84
+    },
+    {
+      "id": "72x72",
+      "label": "72\u2033 circular",
+      "span": 72,
+      "rise": 72,
+      "thickness": 7,
+      "deduction6": null,
+      "deduction8": 0.996
+    },
+    {
+      "id": "22x13",
+      "label": "22\u2033 \u00d7 13\u2033 arch",
+      "span": 22,
+      "rise": 13,
+      "thickness": 2.5,
+      "deduction6": 0.053,
+      "deduction8": 0.071
+    },
+    {
+      "id": "29x18",
+      "label": "29\u2033 \u00d7 18\u2033 arch",
+      "span": 29,
+      "rise": 18,
+      "thickness": 3,
+      "deduction6": 0.087,
+      "deduction8": 0.116
+    },
+    {
+      "id": "36x23",
+      "label": "36\u2033 \u00d7 23\u2033 arch",
+      "span": 36,
+      "rise": 23,
+      "thickness": 3.5,
+      "deduction6": 0.129,
+      "deduction8": 0.172
+    },
+    {
+      "id": "44x27",
+      "label": "44\u2033 \u00d7 27\u2033 arch",
+      "span": 44,
+      "rise": 27,
+      "thickness": 4,
+      "deduction6": 0.185,
+      "deduction8": 0.247
+    },
+    {
+      "id": "51x31",
+      "label": "51\u2033 \u00d7 31\u2033 arch",
+      "span": 51,
+      "rise": 31,
+      "thickness": 4.5,
+      "deduction6": null,
+      "deduction8": 0.327
+    },
+    {
+      "id": "58x36",
+      "label": "58\u2033 \u00d7 36\u2033 arch",
+      "span": 58,
+      "rise": 36,
+      "thickness": 5,
+      "deduction6": null,
+      "deduction8": 0.424
+    },
+    {
+      "id": "65x40",
+      "label": "65\u2033 \u00d7 40\u2033 arch",
+      "span": 65,
+      "rise": 40,
+      "thickness": 5.5,
+      "deduction6": null,
+      "deduction8": 0.525
+    },
+    {
+      "id": "73x45",
+      "label": "73\u2033 \u00d7 45\u2033 arch",
+      "span": 73,
+      "rise": 45,
+      "thickness": 6,
+      "deduction6": null,
+      "deduction8": 0.652
+    }
+  ],
+  "excavation": [
+    {
+      "size": "18",
+      "factor": 1.18,
+      "span": 18,
+      "type": "Round"
+    },
+    {
+      "size": "24",
+      "factor": 1.41,
+      "span": 24,
+      "type": "Round"
+    },
+    {
+      "size": "30",
+      "factor": 1.63,
+      "span": 30,
+      "type": "Round"
+    },
+    {
+      "size": "36",
+      "factor": 2.34,
+      "span": 36,
+      "type": "Round"
+    },
+    {
+      "size": "42",
+      "factor": 2.53,
+      "span": 42,
+      "type": "Round"
+    },
+    {
+      "size": "48",
+      "factor": 2.71,
+      "span": 48,
+      "type": "Round"
+    },
+    {
+      "size": "54",
+      "factor": 2.94,
+      "span": 54,
+      "type": "Round"
+    },
+    {
+      "size": "60",
+      "factor": 3.12,
+      "span": 60,
+      "type": "Round"
+    },
+    {
+      "size": "66",
+      "factor": 3.31,
+      "span": 66,
+      "type": "Round"
+    },
+    {
+      "size": "72",
+      "factor": 3.48,
+      "span": 72,
+      "type": "Round"
+    },
+    {
+      "size": "84",
+      "factor": 5.86,
+      "span": 84,
+      "type": "Round"
+    },
+    {
+      "size": "22x13",
+      "factor": 1.2,
+      "span": 22,
+      "type": "Arch"
+    },
+    {
+      "size": "29x18",
+      "factor": 1.43,
+      "span": 29,
+      "type": "Arch"
+    },
+    {
+      "size": "36x26",
+      "factor": 1.66,
+      "span": 36,
+      "type": "Arch"
+    },
+    {
+      "size": "44x27",
+      "factor": 2.4,
+      "span": 44,
+      "type": "Arch"
+    },
+    {
+      "size": "51x31",
+      "factor": 2.59,
+      "span": 51,
+      "type": "Arch"
+    },
+    {
+      "size": "58x36",
+      "factor": 2.8,
+      "span": 58,
+      "type": "Arch"
+    },
+    {
+      "size": "65x40",
+      "factor": 2.98,
+      "span": 65,
+      "type": "Arch"
+    },
+    {
+      "size": "73x45",
+      "factor": 3.19,
+      "span": 73,
+      "type": "Arch"
+    },
+    {
+      "size": "88x54",
+      "factor": 3.91,
+      "span": 88,
+      "type": "Arch"
+    }
+  ]
+}

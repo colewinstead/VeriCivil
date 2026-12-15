@@ -6,6 +6,10 @@ from typing import Any
 
 
 def _service(calculator: str):
+    if calculator in ("ss2a", "ss3", "junction", "excavation"):
+        from calculators.mdot import service
+
+        return service
     if calculator == "superelevation":
         import super_service
 
@@ -27,7 +31,10 @@ def application_manifest(calculator: str) -> dict[str, Any]:
 
 def dispatch_safe(calculator: str, operation: str, payload_json: str = "{}") -> dict[str, Any]:
     try:
-        return _service(calculator).dispatch_safe(operation, payload_json)
+        service = _service(calculator)
+        if calculator in ("ss2a", "ss3", "junction", "excavation"):
+            return service.dispatch_safe(calculator, operation, payload_json)
+        return service.dispatch_safe(operation, payload_json)
     except Exception as exc:
         return {
             "ok": False,

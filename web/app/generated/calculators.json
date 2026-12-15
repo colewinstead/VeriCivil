@@ -34,5 +34,53 @@
     "access": "Free",
     "engine_version": "V9.0.4",
     "route": "/calculators/guardrail"
+  },
+  {
+    "id": "ss2a",
+    "slug": "ss-2a",
+    "title": "Storm Sewer Inlets \u00b7 SS-2A",
+    "short_title": "SS-2A",
+    "description": "Calculate concrete and steel with pipe deductions and concrete pavement adjustments.",
+    "category": "MDOT Drainage",
+    "status": "available",
+    "access": "Free",
+    "engine_version": "1.0.0",
+    "route": "/calculators/ss-2a"
+  },
+  {
+    "id": "ss3",
+    "slug": "ss-3",
+    "title": "Storm Sewer Inlets \u00b7 SS-3 / SS-4",
+    "short_title": "SS-3 / SS-4",
+    "description": "Check inlet heights and schedule concrete, steel, grates and frames.",
+    "category": "MDOT Drainage",
+    "status": "available",
+    "access": "Free",
+    "engine_version": "1.0.0",
+    "route": "/calculators/ss-3"
+  },
+  {
+    "id": "junction",
+    "slug": "junction-boxes",
+    "title": "Junction Boxes \u00b7 JB-1 / JB-2",
+    "short_title": "Junction Boxes",
+    "description": "Review concrete, reinforcing steel and bar schedules for mixed box types.",
+    "category": "MDOT Drainage",
+    "status": "available",
+    "access": "Free",
+    "engine_version": "1.0.0",
+    "route": "/calculators/junction-boxes"
+  },
+  {
+    "id": "excavation",
+    "slug": "structure-excavation",
+    "title": "Structure Excavation",
+    "short_title": "Structure Excavation",
+    "description": "Estimate trench and flared-end quantities and export an Excel schedule.",
+    "category": "MDOT Drainage",
+    "status": "available",
+    "access": "Free",
+    "engine_version": "1.0.0",
+    "route": "/calculators/structure-excavation"
   }
 ]

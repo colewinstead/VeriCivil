@@ -7,6 +7,7 @@ import CrushedStoneBaseCalculator from "./CrushedStoneBaseCalculator";
 import { MAX_WORKSPACE_BYTES, object, readProject, TOOLS, writeProject, type Landxml, type Section, type Sections, type Tool } from "./workspace-project";
 import type { DesktopBranding, DesktopHost, DesktopProject } from "../lib/desktop";
 import guardrailManifest from "./generated/guardrail.json";
+import MdotCalculator from "./mdot/MdotCalculator";
 import "./workspace.css";
 
 export type ToolWorkspace = {
@@ -21,6 +22,10 @@ export type ToolWorkspace = {
 };
 
 const labels: Record<Tool, string> = {
+  ss2a: "SS-2A",
+  ss3: "SS-3 / SS-4",
+  junction: "Junction Boxes",
+  excavation: "Structure Excavation",
   superelevation: "Superelevation",
   guardrail: "Guardrail",
   crushed_stone_base: "Crushed Stone Base",
@@ -268,6 +273,8 @@ export default function CalculatorWorkspace({ initialTool = "superelevation", de
       </div>}
     </div>
     {mounted.map(tool => <div key={`${generation}-${tool}`} hidden={active !== tool} className="roadway-calculator">
+      {(tool === "ss2a" || tool === "ss3" || tool === "junction" || tool === "excavation") &&
+        <MdotCalculator tool={tool} desktop={desktop} workspace={props(tool)} />}
       {tool === "superelevation" && <CalculatorApp desktop={desktop} desktopBranding={branding}
         intro={intro} workspace={props(tool)} />}
       {tool === "guardrail" && <GuardrailCalculator desktop={desktop} workspace={props(tool)} />}

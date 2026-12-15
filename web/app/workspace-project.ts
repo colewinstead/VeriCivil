@@ -1,7 +1,9 @@
 export const PROJECT_FORMAT = "vericivil.workspace";
 export const PROJECT_VERSION = 8;
 export const MAX_WORKSPACE_BYTES = 64 * 1024 * 1024;
-export const TOOLS = ["superelevation", "guardrail", "crushed_stone_base"] as const;
+export const MDOT = ["ss2a", "ss3", "junction", "excavation"] as const;
+export type MdotTool = typeof MDOT[number];
+export const TOOLS = ["superelevation", "guardrail", "crushed_stone_base", ...MDOT] as const;
 export type Tool = typeof TOOLS[number];
 export type Section = Record<string, unknown>;
 export type Sections = Partial<Record<Tool, Section>>;
@@ -28,8 +30,59 @@ async function source(value: unknown): Promise<Landxml> {
   return value as Landxml;
 }
 
+function mdotTool(value: Section): MdotTool | undefined {
+  if (value.schema === "ss2a-project-v1") return "ss2a";
+  if (value.schema === "ss3-project-v1") return "ss3";
+  if (value.schema === "jb1-project-v1" || value.schema === "jb-project-v1") return "junction";
+  if (value.app === "StrExc" && value.version === 1) return "excavation";
+}
+
+function validateMdot(tool: MdotTool, project: Section) {
+  const excavation = tool === "excavation";
+  const junction = tool === "junction";
+  const rows = excavation ? project.pipes : junction ? project.boxes : project.inlets;
+  const text = (v: unknown, max = 80) => typeof v === "string" && v.length <= max;
+  const scalar = (v: unknown) => text(v) || (typeof v === "number" && Number.isFinite(v));
+  const choice = (v: unknown, count: number) => Number.isInteger(v) && Number(v) >= 1 && Number(v) <= count;
+  const date = project.date;
+  const validDate = typeof date === "string" && (!date || (/^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date));
+  if (mdotTool(project) !== tool || project.landxml_source !== undefined || project.format !== undefined ||
+      !text(project.county, 160) || !text(excavation ? project.name : project.projectNumber, 160) ||
+      !validDate || (!junction && !excavation && !text(project.preparedBy, 160)) ||
+      !Array.isArray(rows) || (!excavation && !rows.length) ||
+      rows.length > (excavation ? 500 : tool === "ss3" ? 200 : 50)) throw new Error("Invalid MDOT project.");
+  for (const row of rows) {
+    if (!object(row) || !text(row.station) || !text(junction ? row.number : row.id)) throw new Error("Invalid record ID or station.");
+    if (excavation) {
+      if (!text(row.size) || !scalar(row.length) || !scalar(row.depth) || !scalar(row.fes)) throw new Error("Invalid pipe record.");
+    } else if (junction) {
+      if ((project.schema !== "jb1-project-v1" && row.type !== "JB-1" && row.type !== "JB-2") ||
+          (row.worksheetNumber !== undefined && !text(row.worksheetNumber)) ||
+          (row.height != null && !scalar(row.height)) || !Array.isArray(row.pipes) || row.pipes.length !== 4 ||
+          row.pipes.some(p => !object(p) || !["span","rise","skew","thickness"].every(k => scalar(p[k])))) {
+        throw new Error("Invalid junction box.");
+      }
+    } else if (tool === "ss2a") {
+      if (!scalar(row.width) || !scalar(row.height) || ![5,10,15].includes(row.length as number) ||
+          typeof row.pavement !== "boolean" || !Array.isArray(row.openings) || row.openings.length > 50 ||
+          row.openings.some(o => !object(o) || !choice(o.pipeId,19) || !scalar(o.count))) {
+        throw new Error("Invalid SS-2A inlet.");
+      }
+    } else if ((row.type !== "SS-3" && row.type !== "SS-4") || !choice(row.pipeId,row.type === "SS-4" ? 4 : 19) || !scalar(row.height)) {
+      throw new Error("Invalid SS-3 or SS-4 inlet.");
+    }
+    if ((junction || tool === "ss2a") && row.side !== "L" && row.side !== "R") throw new Error("Invalid roadway side.");
+  }
+  if (project.schema === "jb1-project-v1") {
+    project.schema = "jb-project-v1";
+    project.boxes = rows.map(row => ({ ...row, type: "JB-1" }));
+  }
+}
+
 function checkSection(tool: Tool, section: unknown, guardrailFields?: string[]): asserts section is Section {
   if (!object(section)) throw new Error(`Invalid ${tool} project section.`);
+  if (MDOT.includes(tool as MdotTool)) validateMdot(tool as MdotTool, section);
   if (tool === "superelevation" && (!Number.isInteger(section.version) || Number(section.version) < 1 ||
       Number(section.version) > 7 || !object(section.vars) ||
       (section.curves !== undefined && !Array.isArray(section.curves)))) {
@@ -90,7 +143,7 @@ export async function readProject(content: string, guardrailFields?: string[]):
     if (parsed.format !== undefined && parsed.format !== "vericivil.guardrail") {
       throw new Error("Unsupported roadway project format.");
     }
-    const tool = parsed.format === "vericivil.guardrail" ? "guardrail" : "superelevation";
+    const tool = parsed.format === "vericivil.guardrail" ? "guardrail" : mdotTool(parsed) ?? "superelevation";
     if (tool === "guardrail" && new TextEncoder().encode(content).byteLength > 64 * 1024) {
       throw new Error("Legacy Guardrail projects are limited to 64 KiB.");
     }

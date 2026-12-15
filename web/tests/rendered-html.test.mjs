@@ -534,7 +534,10 @@ test("sitemap public pages render matching production canonical URLs", async () 
   const robots = await readFile(new URL("../dist/client/robots.txt", import.meta.url), "utf8");
   assert.match(robots, /Sitemap: https:\/\/vericivil\.com\/sitemap\.xml/);
   const urls = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map((match) => match[1]);
-  assert.equal(urls.length, 10);
+  const catalog = JSON.parse(await readFile(new URL("../app/generated/calculators.json", import.meta.url), "utf8"));
+  const publicPages = ["/", "/calculators", "/privacy", "/terms", "/roadstation", "/roadstation/support", "/roadstation/privacy"];
+  const expected = [...publicPages, ...catalog.map(({ route }) => route)];
+  assert.deepEqual(urls.map(url => new URL(url).pathname).sort(), expected.sort());
   assert.equal(new Set(urls).size, urls.length);
   for (const url of urls) {
     assert.equal(new URL(url).origin, "https://vericivil.com");

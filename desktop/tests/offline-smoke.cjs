@@ -659,9 +659,50 @@ original.start().then(async (window) => {
     await new Promise(resolve => setTimeout(resolve, 50));
   }
   assert.equal(await window.webContents.executeJavaScript("document.querySelector('.stone-order dd')?.textContent"), '119.94 US short tons');
+  for (const tool of ['SS-2A','SS-3 / SS-4','Junction Boxes','Structure Excavation']) {
+    await selectCalculator(tool);
+    const visible = '.roadway-calculator:not([hidden]) .mdot';
+    const waitForMdot = async selector => {
+      for (let attempt = 0; attempt < 400; attempt++) {
+        if (await js(`!!document.querySelector('${visible} ${selector}')`)) return;
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      assert.fail(tool + ' failed to display ' + selector + ': ' + await js(`document.querySelector('${visible}')?.innerText`));
+    };
+    await waitForMdot('.calculator-runtime.ready');
+    if (tool === 'Structure Excavation') {
+      await js(`document.querySelector('${visible} .mdot-actions button').click()`);
+      await waitForMdot('.mdot-inputs > .calculator-fields input');
+      for (const index of [2, 3]) {
+        await js(`(() => {
+          const field = document.querySelectorAll('${visible} .mdot-inputs > .calculator-fields input')[${index}];
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, '10');
+          field.dispatchEvent(new Event('input', { bubbles:true }));
+        })()`);
+      }
+    }
+    await waitForMdot('tfoot');
+    assert.equal(await js(`document.querySelector('${visible} .calculator-review .mdot-actions button').disabled`), false);
+    if (tool === 'Junction Boxes' || tool === 'Structure Excavation') {
+      const destination = path.join(process.env.VERICIVIL_TEST_PROFILE, tool + '.xlsx');
+      let extension;
+      try {
+        dialog.showSaveDialog = async (_window, options) => {
+          extension = options.filters[0].extensions[0];
+          return { canceled: false, filePath: destination };
+        };
+        await js(`document.querySelector('${visible} .calculator-review .mdot-actions button:last-child').click()`);
+        await waitForMdot('.calculator-review [role="status"]');
+        assert.equal(extension, 'xlsx');
+        assert.equal((await readFile(destination)).subarray(0,2).toString(), 'PK');
+      } finally {
+        dialog.showSaveDialog = originalDialog;
+      }
+    }
+  }
   await selectCalculator('Superelevation');
   assert.equal(await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('input')).some(input => input.value === 'Synthetic free sample')"), true);
-  console.log('PASS: all three tools open offline, Guardrail exports PDF and DXF, and switching tools preserves inputs.');
+  console.log('PASS: all seven tools open offline, Guardrail exports PDF and DXF, and switching tools preserves inputs.');
   console.log('PASS: native save bridge writes and cancels correctly; laptop/wide layout:',JSON.stringify(geometry));
   console.log('PASS: actual offline Electron worker matches native Python; LandXML, project roundtrip, PDF, ORD CSV and overlay DXF passed; remote requests blocked and renderer isolated.');
   clearTimeout(timer);app.exit(0);

@@ -1,3 +1,6 @@
 # Preserve the original Guardrail reference files and test fixtures byte-for-byte.
 /calculators/guardrail/upstream/** -text
 /tests/guardrail_legacy/** -text
+
+tests/mdot/** text=auto eol=lf
+drafts/mdot/BridgeEndPave/** text=auto eol=lf

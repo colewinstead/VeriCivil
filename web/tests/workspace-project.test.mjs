@@ -48,3 +48,30 @@ test("future, corrupt, foreign and incomplete projects fail before replacing the
   await assert.rejects(readProject(JSON.stringify(unknownTool)), /cannot preserve/);
   await assert.rejects(readProject(JSON.stringify({ format: "foreign", version: 1, vars: {} })), /format/);
 });
+
+test("five MDOT input formats round-trip in a mixed project without touching protected sections", async () => {
+  const meta={date:"2026-02-01",projectNumber:"0001",county:"Test",preparedBy:"Engineer"};
+  const id={id:"001",station:"015+00.123"};
+  const inlet={...id,side:"L",length:5,width:"4",height:"4",pavement:false,openings:[]};
+  const pipe={span:24,rise:24,thickness:3,skew:0};
+  const box={number:"002",station:id.station,side:"R",pipes:[pipe,pipe,pipe,pipe]};
+  const inputs=[
+    {...meta,schema:"ss2a-project-v1",inlets:[inlet]},
+    {...meta,schema:"ss3-project-v1",inlets:[{...id,type:"SS-4",pipeId:1,height:"4"}]},
+    {...meta,schema:"jb1-project-v1",boxes:[box]},
+    {...meta,schema:"jb-project-v1",boxes:[{...box,type:"JB-2",worksheetNumber:"0004"}]},
+    {app:"StrExc",version:1,name:"P",county:"",date:"",pipes:[{...id,size:"18",length:"",depth:"",fes:0}]}
+  ];
+  const sections={superelevation,guardrail,crushed_stone_base};
+  for(const input of inputs) {
+    const legacy=await readProject(JSON.stringify(input));
+    assert.equal(legacy.legacy,true);
+    if(input.schema==="jb1-project-v1") assert.equal(legacy.sections.junction.boxes[0].type,"JB-1");
+    Object.assign(sections,legacy.sections);
+    const restored=await readProject(writeProject(sections,legacy.active));
+    assert.deepEqual(restored.sections,sections);
+    assert.equal(restored.active,legacy.active);
+  }
+  await assert.rejects(readProject(JSON.stringify({...inputs[1],inlets:[{}]})));
+  await assert.rejects(readProject(JSON.stringify({...inputs[4],version:2})));
+});
