@@ -159,14 +159,14 @@ test("renders the calculator directory and crushed stone base workspace", async 
   assert.doesNotMatch(source, /localStorage|showSaveFilePicker|truckload|metric toggle/i);
 });
 
-test("renders the free Guardrail workflow and identifies its upstream source", async () => {
+test("renders the free Guardrail workflow and its applicable sources", async () => {
   const response = await render("/calculators/guardrail");
   assert.equal(response.status, 200);
   const html = await response.text();
   for (const text of ["Guardrail Length-of-Need Calculator", "Length review", "Save roadway project", "Open roadway project",
     "Download calculation PDF", "Append MDOT reference documents", "Divided highway", "Source &amp; applicability",
-    "Clear-zone criteria", "New construction", "3R rural non-freeway", "Table 12-2-B",
-    "not independent engineering approval", "V9.0.4"]) assert.ok(html.includes(text), text);
+    "Clear-zone criteria", "New construction", "3R rural non-freeway", "Table 12-2-B"]) assert.ok(html.includes(text), text);
+  assert.doesNotMatch(html, /existing simplified transcription|not independent engineering approval|Guardrail V9\.0\.4 · source/);
   assert.match(html, /https:\/\/vericivil.com\/calculators\/guardrail/);
   assert.doesNotMatch(html, /Upgrade to Pro/);
   const catalog = await (await render("/calculators")).text();
