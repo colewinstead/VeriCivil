@@ -186,6 +186,8 @@ def report_payload(report: ReportModel) -> dict:
         job_number=project.job_number, prepared_by=project.prepared_by,
         checked_by=project.checked_by, calculation_date=project.calculation_date,
     )
+    if report.project_number_label != "Job Number":
+        data["Project Number Label"] = report.project_number_label
     if report.county:
         data["County"] = report.county
     if barrier.offset_source == HazardOffsetSource.CLEAR_ZONE:

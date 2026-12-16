@@ -169,7 +169,7 @@ def generate_pdf_calc_sheet(pdf_path: str, data: dict) -> None:
 
     def metadata_table():
         rows = [
-            [p("<b>Project</b>"), p(value("Project")), p("<b>Project Number</b>"), p(value("Job Number"))],
+            [p("<b>Project</b>"), p(value("Project")), p(f"<b>{value('Project Number Label', 'Job Number')}</b>"), p(value("Job Number"))],
             [p("<b>Route / Location</b>"), p(value("Route / Location")), p("<b>Calculation Date</b>"), p(value("Calculation Date"))],
             [p("<b>Prepared By</b>"), p(value("Prepared By")), p("<b>Checked By</b>"), p(value("Checked By"))],
         ]
@@ -354,7 +354,7 @@ def generate_pdf_calc_sheet(pdf_path: str, data: dict) -> None:
         story.extend([
             Paragraph("DETAILED CALCULATIONS", styles["DocumentTitle"]),
             Paragraph(
-                f"Project: {value('Project')} &nbsp;&nbsp; | &nbsp;&nbsp; Project Number: {value('Job Number')}"
+                f"Project: {value('Project')} &nbsp;&nbsp; | &nbsp;&nbsp; {value('Project Number Label', 'Job Number')}: {value('Job Number')}"
                 + (f" &nbsp;&nbsp; | &nbsp;&nbsp; County: {value('County')}" if data.get("County") else ""),
                 styles["DocumentSubtitle"],
             ),

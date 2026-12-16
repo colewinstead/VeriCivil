@@ -176,7 +176,7 @@ def dispatch(operation, payload_json="{}"):
         if not isinstance(county, str):
             raise ValueError("Invalid project county.")
         report = ReportModel(snapshot(values), ReportStyle(int(values["pdf_style"])),
-                             datetime.now().strftime("%Y-%m-%d %H:%M"), county)
+                             datetime.now().strftime("%Y-%m-%d %H:%M"), county, "Project Number")
         include = values["include_appendices"] == "yes"
         if include and any(not Path(path).is_file() for _, _, path in appendix_manifest(report_payload(report))):
             raise ValueError("A bundled MDOT reference is missing. Reload the calculator and try again.")
