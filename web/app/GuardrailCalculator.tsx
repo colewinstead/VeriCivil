@@ -169,10 +169,11 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
   }, [desktop]);
 
   useEffect(() => {
-    if (!workspace || !dirty) return;
+    if (!workspace) return;
+    if (!dirty) { workspace.restoreInitial(); return; }
     workspace.publish({ format: "vericivil.guardrail", version: 1, values, drawing,
       source_commit: manifest.source_commit, engine_version: manifest.calculation_engine_version,
-      landxml_source: source ?? null }, true);
+      landxml_source: source ?? null }, dirty);
   }, [workspace, dirty, values, drawing, source]);
 
   const { onBusy } = workspace ?? {};
@@ -200,7 +201,9 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
     setBusy(true); setError(""); setNotice("");
     const submitted = latest.current;
     try {
-      const file = await request<Download>(operation, { values: submitted, entitlement, drawing: {
+      const file = await request<Download>(operation, { values: workspace && operation === "export_pdf" ? { ...submitted,
+        project: workspace.projectInfo.name, job_number: workspace.projectInfo.number } : submitted,
+        county: workspace?.projectInfo.county, entitlement, drawing: {
         ...drawing, content: source?.content, sha256: source?.sha256,
       } });
       if (latest.current !== submitted) throw new Error("Inputs changed. Review the current results and download again.");
@@ -352,7 +355,7 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
           )}
           <p className="calculator-help">{result ? <>LA used: <strong>{format(result.LA)} ft</strong> · L1: {format(result.L1)} ft · Terminal: {format(result.terminal)} ft</> : "Complete the active fields to calculate. Lengths are entered in decimal feet."}</p></section>
           <details className="guardrail-project" open><summary>Project details <span>Optional · included in the PDF</span></summary><div className="calculator-fields">
-            {field("project", "Project")}{field("route_location", "Route / location")}{field("job_number", "Job number")}
+            {!workspace && field("project", "Project")}{field("route_location", "Route / location")}{!workspace && field("job_number", "Project Number")}
             {field("prepared_by", "Prepared by")}{field("checked_by", "Checked by")}{field("calculation_date", "Calculation date", undefined, { type: "date", hint: "Uses the generation date when blank." })}
           </div></details>
           <p className="calculator-help">Results update after you pause typing. Saving a project includes its inputs, selections, and PDF settings. Reopening validates and recalculates them.</p>

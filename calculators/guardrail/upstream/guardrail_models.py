@@ -124,3 +124,4 @@ class ReportModel:
     snapshot: CalculationSnapshot
     style: ReportStyle
     generated_time: str
+    county: str = ""

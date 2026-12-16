@@ -169,10 +169,12 @@ def generate_pdf_calc_sheet(pdf_path: str, data: dict) -> None:
 
     def metadata_table():
         rows = [
-            [p("<b>Project</b>"), p(value("Project")), p("<b>Job Number</b>"), p(value("Job Number"))],
+            [p("<b>Project</b>"), p(value("Project")), p("<b>Project Number</b>"), p(value("Job Number"))],
             [p("<b>Route / Location</b>"), p(value("Route / Location")), p("<b>Calculation Date</b>"), p(value("Calculation Date"))],
             [p("<b>Prepared By</b>"), p(value("Prepared By")), p("<b>Checked By</b>"), p(value("Checked By"))],
         ]
+        if data.get("County"):
+            rows.append([p("<b>County</b>"), p(value("County")), "", ""])
         table = Table(rows, colWidths=[0.95 * inch, 2.35 * inch, 1.08 * inch, 2.0 * inch])
         table.setStyle(TableStyle([
             ("GRID", (0, 0), (-1, -1), 0.5, medium_gray),
@@ -352,7 +354,8 @@ def generate_pdf_calc_sheet(pdf_path: str, data: dict) -> None:
         story.extend([
             Paragraph("DETAILED CALCULATIONS", styles["DocumentTitle"]),
             Paragraph(
-                f"Project: {value('Project')} &nbsp;&nbsp; | &nbsp;&nbsp; Job Number: {value('Job Number')}",
+                f"Project: {value('Project')} &nbsp;&nbsp; | &nbsp;&nbsp; Project Number: {value('Job Number')}"
+                + (f" &nbsp;&nbsp; | &nbsp;&nbsp; County: {value('County')}" if data.get("County") else ""),
                 styles["DocumentSubtitle"],
             ),
             section("COMMON PARAMETERS"),

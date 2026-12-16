@@ -20,6 +20,20 @@ original.start().then(async (window) => {
   assert.equal(readFileSync(path.join(appDirectory, 'icon.png')).equals(readFileSync(path.join(root, edition.id === 'vericivil' ? 'web/public/brand/vericivil-icon.png' : 'desktop/icons/superelevation.png'))), true);
   assert.equal(app.getName(), edition.productName);
   assert.equal(await window.webContents.executeJavaScript('document.title'), edition.windowTitle);
+  assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.calculator-home')"), true);
+  for (let attempt = 0; attempt < 200; attempt++) {
+    if (await window.webContents.executeJavaScript("!!document.querySelector('.desktop-recovery button:not(:disabled)')")) break;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.desktop-recovery')"), true);
+  await window.webContents.executeJavaScript("document.querySelector('.desktop-recovery button').click()");
+  for (let attempt = 0; attempt < 200; attempt++) {
+    if (await window.webContents.executeJavaScript("document.querySelector('.project-header')?.textContent.includes('Recovery acceptance') && !!document.querySelector('.desktop-runtime.ready')")) break;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.equal(await window.webContents.executeJavaScript("document.querySelector('.project-header')?.textContent.includes('Recovery acceptance') && !!document.querySelector('.desktop-runtime.ready')"), true);
+  assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.desktop-recovery')"), false);
+  console.log('PASS: startup recovery restores a saved workspace through the shared project loader.');
   assert.equal(await window.webContents.executeJavaScript("document.querySelector('.desktop-toolbar h1').textContent"), edition.headerTitle);
   assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.desktop-preview-label')"), !!edition.desktopLabel);
   assert.equal(await window.webContents.executeJavaScript('!!document.querySelector("footer")'), edition.showFooter);
@@ -123,19 +137,6 @@ original.start().then(async (window) => {
   assert.equal(result.remoteBlocked,true);
   assert.deepEqual(result.rendererSecurity,{require:'undefined',node:'undefined'});
   assert.match(result.ui,/desktop-workspace/);
-  for (let attempt = 0; attempt < 200; attempt++) {
-    if (await window.webContents.executeJavaScript("!!document.querySelector('.desktop-recovery button:not(:disabled)')")) break;
-    await new Promise(resolve => setTimeout(resolve, 50));
-  }
-  assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.desktop-recovery')"), true);
-  await window.webContents.executeJavaScript("document.querySelector('.desktop-recovery button').click()");
-  for (let attempt = 0; attempt < 200; attempt++) {
-    if (await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('input')).some(input => input.value === 'Recovery acceptance')")) break;
-    await new Promise(resolve => setTimeout(resolve, 50));
-  }
-  assert.equal(await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('input')).some(input => input.value === 'Recovery acceptance')"), true);
-  assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.desktop-recovery')"), false);
-  console.log('PASS: startup recovery restores a saved workspace through the shared project loader.');
   const folder = await mkdtemp(path.join(tmpdir(), 'vericivil-native-dialog-'));
   const originalDialog = dialog.showSaveDialog;
   try {
@@ -304,15 +305,16 @@ original.start().then(async (window) => {
     ['', null],
     ['<script>window.updateNotesExecuted=true</script>', null],
   ]) {
+    const expectedNotes = edition.id === "neutral" ? null : expected;
     window.webContents.send('desktop:update', { status: 'available', version: '1.7.5', nextVersion: '1.7.6', notes });
     for (let attempt = 0; attempt < 100; attempt++) {
-      if (await window.webContents.executeJavaScript(`(document.querySelector('.update-notes')?.textContent ?? null) === ${JSON.stringify(expected)}`)) break;
+      if (await window.webContents.executeJavaScript(`(document.querySelector('.update-notes')?.textContent ?? null) === ${JSON.stringify(expectedNotes)}`)) break;
       await new Promise(resolve => setTimeout(resolve, 20));
     }
-    assert.equal(await window.webContents.executeJavaScript("document.querySelector('.update-notes')?.textContent ?? null"), expected);
+    assert.equal(await window.webContents.executeJavaScript("document.querySelector('.update-notes')?.textContent ?? null"), expectedNotes);
     assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.update-notes a, .update-notes img, .update-notes script, .update-notes style') || !!window.updateNotesExecuted"), false);
     assert.equal(await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('dialog button')).some(button => button.textContent === 'Download update')"), true);
-    if (notes.startsWith('<h2>Download the desktop app</h2>') && process.env.VERICIVIL_CAPTURE_DIR) {
+    if (expectedNotes && notes.startsWith('<h2>Download the desktop app</h2>') && process.env.VERICIVIL_CAPTURE_DIR) {
       const { mkdir, writeFile } = require('node:fs/promises');
       await mkdir(process.env.VERICIVIL_CAPTURE_DIR, { recursive: true });
       await window.webContents.executeJavaScript("document.querySelector('dialog details').open = true");
@@ -580,16 +582,19 @@ original.start().then(async (window) => {
     if (await window.webContents.executeJavaScript("!!document.querySelector('.runtime-gate button')")) break;
     await new Promise(resolve => setTimeout(resolve, 50));
   }
-  assert.equal(await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('input')).some(input => input.value === 'Synthetic free sample')"), true);
+  assert.equal(await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('.desktop-workspace input')).some(input => input.value === 'Training example')"), true);
   await window.webContents.executeJavaScript("document.querySelector('.runtime-gate button').click()");
   for (let attempt = 0; attempt < 600; attempt++) {
     if (await window.webContents.executeJavaScript("!!document.querySelector('.desktop-runtime.ready')")) break;
     await new Promise(resolve => setTimeout(resolve, 50));
   }
   assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.desktop-runtime.ready')"), true);
-  assert.equal(await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('input')).some(input => input.value === 'Synthetic free sample')"), true);
+  assert.equal(await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('.desktop-workspace input')).some(input => input.value === 'Training example')"), true);
   console.log('PASS: worker failure offers retry and retains the project inputs.');
-  const selectCalculator = label => window.webContents.executeJavaScript(`Array.from(document.querySelectorAll('[aria-label="Project calculators"] button')).find(button=>button.textContent===${JSON.stringify(label)}).click()`);
+  const selectCalculator = async label => {
+    await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('.roadway-workspace-toolbar button')).find(button => button.textContent === 'Home')?.click()");
+    await window.webContents.executeJavaScript(`Array.from(document.querySelectorAll('.calculator-home button')).find(button => button.querySelector('strong').textContent === ${JSON.stringify(label)}).click()`);
+  };
   await selectCalculator('Guardrail');
   for (let attempt = 0; attempt < 600; attempt++) {
     if (await window.webContents.executeJavaScript("!!document.querySelector('.guardrail-results')")) break;
@@ -701,7 +706,7 @@ original.start().then(async (window) => {
     }
   }
   await selectCalculator('Superelevation');
-  assert.equal(await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('input')).some(input => input.value === 'Synthetic free sample')"), true);
+  assert.equal(await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('.desktop-workspace input')).some(input => input.value === 'Training example')"), true);
   console.log('PASS: all seven tools open offline, Guardrail exports PDF and DXF, and switching tools preserves inputs.');
   console.log('PASS: native save bridge writes and cancels correctly; laptop/wide layout:',JSON.stringify(geometry));
   console.log('PASS: actual offline Electron worker matches native Python; LandXML, project roundtrip, PDF, ORD CSV and overlay DXF passed; remote requests blocked and renderer isolated.');

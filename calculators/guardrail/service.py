@@ -172,8 +172,11 @@ def dispatch(operation, payload_json="{}"):
         from guardrail_pdf_files import appendix_manifest, write_report
         from guardrail_report import report_payload
 
+        county = payload.get("county", "")
+        if not isinstance(county, str):
+            raise ValueError("Invalid project county.")
         report = ReportModel(snapshot(values), ReportStyle(int(values["pdf_style"])),
-                             datetime.now().strftime("%Y-%m-%d %H:%M"))
+                             datetime.now().strftime("%Y-%m-%d %H:%M"), county)
         include = values["include_appendices"] == "yes"
         if include and any(not Path(path).is_file() for _, _, path in appendix_manifest(report_payload(report))):
             raise ValueError("A bundled MDOT reference is missing. Reload the calculator and try again.")

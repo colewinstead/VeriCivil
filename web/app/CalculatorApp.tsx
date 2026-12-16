@@ -486,7 +486,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro, workspa
       setCalculation(adviceMode ? null : result);
       setSpiralLengthCheck(adviceMode ? { ...result, inputKey: calculationInputKey(inputs) } : null);
       setLookupResult(null);
-      setDirty(true);
+      if (!workspace) setDirty(true);
       const key = calculationInputKey(inputs);
       if (lastTrackedCalculation.current !== key) {
         lastTrackedCalculation.current = key;
@@ -1099,7 +1099,10 @@ export default function CalculatorApp({ desktop, desktopBranding, intro, workspa
         ? CAPABILITIES.ordCsv
         : CAPABILITIES.overlayDxf;
     if (!requestCapability(capability)) return;
-    const available = exportCurves();
+    const available = exportCurves().map(curve => workspace && operation === "export_pdf"
+      ? { ...curve, meta: { ...curve.meta, project_name: workspace.projectInfo.name || "Unnamed project",
+          project_number: workspace.projectInfo.number, county: workspace.projectInfo.county } }
+      : curve);
     if (blockedFindings.length && operation !== "export_pdf") return setError("Resolve blocking calculation findings before exporting engineering results. PDF can retain diagnostics.");
     if (!available.length && !(operation === "export_pdf" && reviewQa)) return setError("Run a calculation before exporting.");
     const payload: Dict = { curves: blockedFindings.length && operation === "export_pdf" ? [] : available };
@@ -1257,9 +1260,9 @@ export default function CalculatorApp({ desktop, desktopBranding, intro, workspa
   useEffect(() => {
     if (workspace && dirty && allows(entitlement, CAPABILITIES.projectFiles)) workspace.publish(projectSnapshot(), true);
   });
-  const { onBusy, updateRequest = 0 } = workspace ?? {};
+  const { onBusy } = workspace ?? {};
   useEffect(() => { onBusy?.(!!busy || runtime === "loading"); }, [onBusy, busy, runtime]);
-  useEffect(() => { if (updateRequest) setUpdatesOpen(true); }, [updateRequest]);
+  const showUpdates = () => workspace ? workspace.showUpdates() : setUpdatesOpen(true);
   useEffect(() => {
     if (!desktop || recovery) return;
     autosaveContent.current = () => dirty ? JSON.stringify(projectSnapshot()) : null;
@@ -1296,7 +1299,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro, workspa
         <button onClick={loadSampleCalculation} disabled={runtime !== "ready" || !!busy}>Load synthetic sample</button>
         <button onClick={newProject}>New project</button>
         <button onClick={saveProject} disabled={runtime !== "ready" || !!busy}>Save project</button>
-        <button className={updateAvailable ? "desktop-update-highlight" : undefined} onClick={() => setUpdatesOpen(true)}>{updateAvailable ? `Update available · ${updateAvailable}` : "Updates"}</button>
+        <button className={updateAvailable ? "desktop-update-highlight" : undefined} onClick={showUpdates}>{updateAvailable ? `Update available · ${updateAvailable}` : "Updates"}</button>
       </header> : <header className="topbar">
         <div className="brand-mark">SE</div>
         <div><p className="eyebrow">Civil design workspace</p><h1>Superelevation Calculator</h1></div>
@@ -1308,11 +1311,11 @@ export default function CalculatorApp({ desktop, desktopBranding, intro, workspa
 
       {desktop && updateAvailable && <section className="desktop-update-notice" aria-label="Desktop update available">
         <div role="status"><strong>Desktop update available · {updateAvailable}</strong><p>Review the release notes and update options when you’re ready.</p></div>
-        <button className="desktop-update-highlight" onClick={() => setUpdatesOpen(true)}>Review update</button>
+        <button className="desktop-update-highlight" onClick={showUpdates}>Review update</button>
       </section>}
 
       {upgradeFeature && <UpgradeNotice feature={upgradeFeature} onClose={() => setUpgradeFeature("")} />}
-      {desktop && <DesktopUpdates host={desktop} open={updatesOpen} onClose={() => setUpdatesOpen(false)} />}
+      {desktop && !workspace && <DesktopUpdates host={desktop} neutral={!desktopBranding?.showFooter} open={updatesOpen} onClose={() => setUpdatesOpen(false)} />}
       {desktop && recovery && <section className="desktop-recovery" aria-label="Recovered work"><p>A local recovery snapshot is available. Restore it before opening another project.</p><button disabled={runtime !== "ready" || !!busy} onClick={() => void resolveRecovery(true)}>Restore work</button><button onClick={() => void resolveRecovery(false)}>Discard snapshot</button></section>}
 
       {runtime !== "ready" && <section className="runtime-gate" role="status">
@@ -1344,7 +1347,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro, workspa
           <div className="panel-heading"><div><p className="step">01</p><h2 id={desktop ? "desktop-project-heading" : undefined}>Project</h2></div>{dirty && <span className="dirty">Unsaved</span>}</div>
           <div className="button-grid"><button onClick={newProject}>New</button>{desktop ? <button disabled={runtime !== "ready" || !!busy} onClick={() => workspace ? workspace.open() : void desktop.openProjectDialog().catch(reason => setError(String(reason)))}>Open…</button> : allows(entitlement, CAPABILITIES.projectFiles) ? <label className="button">Open<input ref={projectInputRef} type="file" accept=".json,.vericivil,application/json" onChange={loadProject} /></label> : <button onClick={() => requestCapability(CAPABILITIES.projectFiles)}>Open {proChip(CAPABILITIES.projectFiles)}</button>}<button onClick={saveProject} disabled={runtime !== "ready"}>Save {proChip(CAPABILITIES.projectFiles)}</button></div>
           {entitlement.plan === "free" && <button className="sample-button" onClick={loadSampleCalculation}>Load synthetic sample <span>Free</span></button>}
-          {input("project_name", "Project name")}{input("route_name", "Route name")}
+          {!workspace && input("project_name", "Project name")}{input("route_name", "Route name")}
           <div className="source-card">
             <div><p className="eyebrow">Alignment source</p><strong>{landxml?.source?.filename || "No LandXML selected"}</strong></div>
             {!desktop && <>
@@ -1489,7 +1492,7 @@ export default function CalculatorApp({ desktop, desktopBranding, intro, workspa
           {reverseTangentMode && !isAashto && input("normal_crown", "Normal crown (decimal)", true, "number")}
           <label className="field full"><span>Curve notes</span><textarea value={inputs.curve_notes} onChange={(e) => update("curve_notes", e.target.value)} rows={3} /></label>
           {compoundPreviewPending && <p className="field-note">Input edits are kept without computing. This curve joins an adjoining curve directly; Calculate selected curves uses the individual inputs to build their shared transition.</p>}
-          <div className="compute-bar">{!reverseTangentMode && <label className="check"><input type="checkbox" checked={inputs.station_format} onChange={(e) => update("station_format", e.target.checked)} /> Station format</label>}<span className="auto-status">{calculateSelectedCurves ? "Inputs kept · calculate selected curves" : "Calculates automatically"}</span><button onClick={() => { setInputs((current) => ({ ...INITIAL_INPUTS, project_name: current.project_name, route_name: current.route_name })); setCalculation(null); }}>Clear curve</button><button className="primary" onClick={calculateSelectedCurves ? addAll : calculate} disabled={runtime !== "ready" || !!busy}>{busy || (calculateSelectedCurves ? "Calculate selected curves" : findingRadii ? "Find passing radii" : adviceMode ? "Check lengths" : calculation ? "Recompute now" : "Compute now")}</button></div>
+          <div className="compute-bar">{!reverseTangentMode && <label className="check"><input type="checkbox" checked={inputs.station_format} onChange={(e) => update("station_format", e.target.checked)} /> Station format</label>}<span className="auto-status">{calculateSelectedCurves ? "Inputs kept · calculate selected curves" : "Calculates automatically"}</span><button onClick={() => { setDirty(true); setInputs((current) => ({ ...INITIAL_INPUTS, project_name: current.project_name, route_name: current.route_name })); setCalculation(null); }}>Clear curve</button><button className="primary" onClick={calculateSelectedCurves ? addAll : calculate} disabled={runtime !== "ready" || !!busy}>{busy || (calculateSelectedCurves ? "Calculate selected curves" : findingRadii ? "Find passing radii" : adviceMode ? "Check lengths" : calculation ? "Recompute now" : "Compute now")}</button></div>
         </section>
 
         </InputWorkspace>

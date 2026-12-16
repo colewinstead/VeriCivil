@@ -165,6 +165,9 @@ jobs:
       - name: Build packaged Electron preview
         run: npm --prefix web run desktop:package
 
+      - name: Verify clean project workspace
+        run: npm --prefix web run desktop:test:workspace
+
       - name: Verify actual offline desktop runtime
         run: npm --prefix web run desktop:test:offline
 
@@ -195,6 +198,11 @@ jobs:
         env:
           DESKTOP_EDITION: neutral
         run: npm --prefix web run desktop:package
+
+      - name: Verify neutral project workspace
+        env:
+          DESKTOP_EDITION: neutral
+        run: npm --prefix web run desktop:test:workspace
 
       - name: Verify neutral offline runtime and branding
         env:

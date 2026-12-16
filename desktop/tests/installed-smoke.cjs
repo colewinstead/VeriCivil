@@ -55,18 +55,18 @@ async function verify() {
       let ready = false;
       for (let attempt = 0; attempt < 300; attempt++) {
         try {
-          const document = await command({ returnByValue: true, expression: "location.href.startsWith('vericivil://app/') && !!document.querySelector('.desktop-toolbar')" });
+          const document = await command({ returnByValue: true, expression: "location.href.startsWith('vericivil://app/') && !!document.querySelector('.calculator-home')" });
           ready = document.result?.value === true;
           if (ready) break;
         } catch { /* Navigation may replace the initial about:blank execution context. */ }
         await new Promise(resolve => setTimeout(resolve, 100));
       }
       if (!ready) throw new Error('Installed workspace document did not finish loading.');
-      const branding = await command({ returnByValue: true, expression: "({ title: document.title, heading: document.querySelector('.desktop-toolbar h1').textContent, text: document.body.innerText, footer: !!document.querySelector('footer'), label: !!document.querySelector('.desktop-preview-label') })" });
+      const branding = await command({ returnByValue: true, expression: "({ title: document.title, heading: document.querySelector('.calculator-home > p').textContent, text: document.body.innerText, footer: !!document.querySelector('footer'), label: !!document.querySelector('.desktop-preview-label') })" });
       assert.equal(branding.result.value.title, edition.windowTitle);
       assert.equal(branding.result.value.heading, edition.headerTitle);
-      assert.equal(branding.result.value.footer, edition.showFooter);
-      assert.equal(branding.result.value.label, !!edition.desktopLabel);
+      assert.equal(branding.result.value.footer, false);
+      assert.equal(branding.result.value.label, false);
       if (edition.id === 'neutral') assert.doesNotMatch(branding.result.value.text, /VeriCivil|CW Aerial/);
       if (companion) assert.equal(companion.exitCode, null, 'both editions remain running');
       const result = await command({ awaitPromise: true, returnByValue: true, expression: `(async () => {

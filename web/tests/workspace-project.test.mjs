@@ -40,7 +40,7 @@ test("future, corrupt, foreign and incomplete projects fail before replacing the
   const parsed = JSON.parse(valid);
   const wrongHash = { ...parsed, landxml: { [sha256]: { content: content + "changed" } } };
   const missing = { ...parsed, landxml: {} };
-  const wrongVersion = { ...parsed, version: 9 };
+  const wrongVersion = { ...parsed, version: 99 };
   const unknownTool = { ...parsed, calculators: { ...parsed.calculators, future: {} } };
   await assert.rejects(readProject(JSON.stringify(wrongHash)), /integrity/);
   await assert.rejects(readProject(JSON.stringify(missing)), /Missing embedded/);
@@ -74,4 +74,15 @@ test("five MDOT input formats round-trip in a mixed project without touching pro
   }
   await assert.rejects(readProject(JSON.stringify({...inputs[1],inlets:[{}]})));
   await assert.rejects(readProject(JSON.stringify({...inputs[4],version:2})));
+});
+
+
+test("workspace version 9 preserves shared metadata and the selected calculator", async () => {
+  const project = { name: "Road widening", number: "001234/301000", county: "Rankin" };
+  const saved = writeProject({}, "guardrail", project);
+  assert.equal(JSON.parse(saved).version, 9);
+  const reopened = await readProject(saved);
+  assert.deepEqual(reopened.project, project);
+  assert.equal(reopened.active, "guardrail");
+  await assert.rejects(readProject(saved.replace('"001234/301000"', '1234')), /Invalid shared project information/);
 });

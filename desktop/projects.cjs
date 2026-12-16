@@ -13,7 +13,7 @@ function projectContent(content) {
     (project.app === 'StrExc' && project.version === 1 && Array.isArray(project.pipes))
   )) return content;
   if (!object(project) || !Number.isInteger(project.version)) throw new Error('Select a valid saved roadway project.');
-  if (project.format === 'vericivil.workspace' && project.version === 8 && object(project.calculators) && object(project.landxml)) return content;
+  if (project.format === 'vericivil.workspace' && [8, 9].includes(project.version) && object(project.calculators) && object(project.landxml)) return content;
   if (project.format === 'vericivil.guardrail' && project.version === 1 && object(project.values)) return content;
   if (project.format !== undefined || project.version < 1 || project.version > 7 || !object(project.vars)) {
     throw new Error('Select a valid saved roadway project.');

@@ -18,3 +18,14 @@
 .roadway-workspace-toolbar [aria-current="page"] { font-weight: 700; text-decoration: underline; }
 .roadway-workspace-toolbar p { margin: 0; }
 .roadway-calculator[hidden] { display: none; }
+
+.roadway-workspace-toolbar { position: sticky; top: 0; z-index: 20; }
+.calculator-home { width: min(100%, 58rem); margin: 0 auto; padding: 1.5rem; overflow: auto; }
+.calculator-home ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: .6rem; padding: 0; list-style: none; }
+.calculator-home :is(button, a) { display: grid; width: 100%; height: 100%; gap: .25rem; padding: .75rem; text-align: left; white-space: normal; }
+.calculator-home a { border: 1px solid var(--line); border-radius: .35rem; color: var(--ink); text-decoration: none; }
+.calculator-home a:is(:hover, :focus-visible) { background: var(--raised); }
+.calculator-home :is(button, a) span { color: var(--muted); }
+.project-header { font-weight: 600; overflow-wrap: anywhere; }
+.project-info-form { display: grid; gap: .65rem; }
+.project-info-form label { display: grid; gap: .2rem; }
