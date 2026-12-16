@@ -34,6 +34,10 @@ launch.then(async window => {
     console.error(await js('JSON.stringify({requests:window.sectionRequests,input:document.querySelector(".cross-section-station input")?.value,active:document.activeElement?.tagName})'));
     throw new Error(`Timed out: ${code}`);
   };
+  if (!browserUrl) {
+    await wait("!!document.querySelector('.calculator-home button')");
+    await window.webContents.executeJavaScript("document.querySelector('.calculator-home button').click()");
+  }
   await wait(browserUrl ? `document.querySelector('.privacy-strip .version')?.textContent.includes(${JSON.stringify(applicationVersion)})` : "!!document.querySelector('.desktop-runtime.ready')");
   const python = process.platform === 'win32' ? 'python' : 'python3';
   const fixture = JSON.parse(execFileSync(python, ['-c', `

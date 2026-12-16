@@ -57,7 +57,7 @@ async function start() {
     });
     window.webContents.on('render-process-gone', (_event, details) => { diagnostics.record('renderer_gone', details.reason); dirty = true; showError(`The workspace stopped. Restart ${edition.productName} to recover your work.`); });
     await window.loadURL(APP_URL);
-    window.show();
+    if (process.env.VERICIVIL_TEST_HIDDEN !== "1") window.show();
     return window;
   };
   app.on('second-instance', (_event, args) => {
@@ -70,7 +70,7 @@ async function start() {
     if (!rendererReady) { startupFile = file; return; }
     let request;
     try {
-      if (recoveryPending) throw new Error('Restore or discard the recovery snapshot before opening another project.');
+      if (recoveryPending) { startupFile = file; return; }
       if (opening || busy) throw new Error('Wait for the current operation to finish.');
       request = { file, token: randomUUID() };
       opening = request;
@@ -117,7 +117,15 @@ async function start() {
   });
   handle('desktop:new', async () => { if (recoveryPending) throw new Error('Resolve the recovery snapshot first.'); currentFile = null; await projects.saveRecovery(null); });
   handle('desktop:recovery', content => recoveryPending ? undefined : projects.saveRecovery(content));
-  handle('desktop:resolve-recovery', async restored => { if (typeof restored !== 'boolean') throw new Error('Invalid recovery decision.'); if (!restored) await projects.saveRecovery(null); recoveryPending = false; recovery = null; startupFile = null; });
+  handle('desktop:resolve-recovery', async restored => {
+    if (typeof restored !== 'boolean') throw new Error('Invalid recovery decision.');
+    if (!restored) await projects.saveRecovery(null);
+    recoveryPending = false;
+    recovery = null;
+    const requested = startupFile;
+    startupFile = null;
+    if (!restored && requested) setImmediate(() => void openFile(requested));
+  });
   handle('desktop:workspace', payload => { if (typeof payload?.dirty !== 'boolean' || typeof payload.busy !== 'boolean') throw new Error('Invalid workspace state.'); dirty = payload.dirty; busy = payload.busy; });
   handle('desktop:runtime-failure', () => diagnostics.record('worker_failed'));
   const { autoUpdater } = require('electron-updater');
@@ -136,8 +144,8 @@ async function start() {
       await shell.openExternal(url);
     } catch (error) { showError('Could not find the desktop download', error); }
   };
-  const updates = new Updates(autoUpdater, { enabled: app.isPackaged && canInstallUpdates(config, process.platform), version: app.getVersion(), isDirty: () => dirty || busy || recoveryPending,
-    downloadHint: edition.id === 'neutral' ? 'Use Download latest version to get this edition.' : undefined,
+  const updates = new Updates(autoUpdater, { enabled: app.isPackaged && canInstallUpdates(config, process.platform), version: app.getVersion(), isDirty: () => dirty, blocker: () => recoveryPending ? "Restore or discard your recovery snapshot first." : busy ? "Wait for the current operation to finish." : "",
+    downloadHint: edition.id === 'neutral' ? 'Get the latest Roadway Design Calculator from your original download source.' : undefined,
     validateUpdate: edition.id === 'neutral' ? info => isEditionUpdate(info, edition, process.platform, process.arch) : undefined,
     discover: async () => {
       const release = await fetchRelease();
@@ -175,7 +183,7 @@ async function start() {
     { role: 'windowMenu' },
     { role: 'help', submenu: [
       { label: 'Check for updates…', click: () => { send('updates'); void updates.action('check'); } },
-      { label: 'Download latest version', click: () => void openDownloads() },
+      ...(edition.id === 'neutral' ? [] : [{ label: 'Download latest version', click: () => void openDownloads() }]),
       { label: 'Export diagnostics…', click: async () => {
         try {
           const selected = await dialog.showSaveDialog(window, { defaultPath: edition.diagnosticsName, filters: [{ name: 'Diagnostic report', extensions: ['json'] }] });

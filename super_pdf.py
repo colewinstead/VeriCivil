@@ -335,6 +335,14 @@ def export_pdf(path: str, curves: Iterable[dict], corridor_qa: dict | None = Non
         [Paragraph("PROJECT", styles["Tiny"]), Paragraph("ROUTE", styles["Tiny"]), Paragraph("ALIGNMENT", styles["Tiny"]), Paragraph("CURVES", styles["Tiny"])],
         [Paragraph(_text(_shared_meta(curve_list, "project_name")), styles["KpiValue"]), Paragraph(_text(_shared_meta(curve_list, "route_name")), styles["KpiValue"]), Paragraph(_text(_shared_meta(curve_list, "alignment_name")), styles["KpiValue"]), Paragraph(str(original_curve_count), styles["KpiValue"])],
     ]
+    project_number = _shared_meta(curve_list, "project_number")
+    county = _shared_meta(curve_list, "county")
+    if project_number not in (None, "", "Not provided") or county not in (None, "", "Not provided"):
+        story.append(Paragraph(
+            f"Project Number: {_text(project_number)} &nbsp;&nbsp; County: {_text(county)}",
+            styles["Small"],
+        ))
+
     summary = Table(summary_data, colWidths=[1.85 * inch, 1.7 * inch, 2.25 * inch, 0.95 * inch], splitByRow=1, splitInRow=1)
     summary.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), HexColor(LIGHT_GRAY)),

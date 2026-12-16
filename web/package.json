@@ -22,6 +22,7 @@
     "desktop:test": "node --test ../desktop/tests/*.test.cjs",
     "desktop:installer": "npm run desktop:build && node desktop/installer.mjs",
     "desktop:package:windows": "npm run desktop:build && node desktop/package.mjs win32",
+    "desktop:test:workspace": "electron ../desktop/tests/workspace-smoke.cjs",
     "desktop:test:offline": "node ../desktop/tests/run-offline.cjs",
     "desktop:test:cross-section": "electron ../desktop/tests/cross-section-smoke.cjs"
   },

@@ -372,6 +372,8 @@ export default function MdotCalculator({ tool, workspace, desktop }: Props) {
   const [answer, setAnswer] = useState<{ source: Project; data?: Schedule; error?: string }>();
   const [fatal, setFatal] = useState("");
   const [notice, setNotice] = useState("");
+  const reportProject: Project = { ...project, county: workspace.projectInfo.county,
+    ...(tool === "excavation" ? { name: workspace.projectInfo.name } : { projectNumber: workspace.projectInfo.number }) };
   const rows = project[config.key] as Row[];
   const current = rows[selected];
   const output = answer?.source === project ? answer : undefined;
@@ -450,8 +452,8 @@ export default function MdotCalculator({ tool, workspace, desktop }: Props) {
       const values = schedule.rows.map((r) => r.value!);
       const bytes =
         tool === "junction"
-          ? (await import("./JB-1.mjs")).createWorkbook({ ...project, boxes: rows.map(inputs) }, values)
-          : (await import("./StrExc.mjs")).createWorkbook(project, values, totals);
+          ? (await import("./JB-1.mjs")).createWorkbook({ ...reportProject, boxes: rows.map(inputs) }, values)
+          : (await import("./StrExc.mjs")).createWorkbook(reportProject, values, totals);
       const name = tool === "junction" ? "JB-quantities.xlsx" : "Structure-excavation.xlsx";
       if (desktop) {
         if ((await desktop.saveFile(name, bytes)) === "cancelled") return;
@@ -489,7 +491,7 @@ export default function MdotCalculator({ tool, workspace, desktop }: Props) {
           <details open>
             <summary>Project details</summary>
             <div className="calculator-fields">
-              {fields.map((k) => (
+              {fields.filter(k => !["name", "projectNumber", "county"].includes(k)).map((k) => (
                 <label key={k} className="calculator-field">
                   <span>{labels[k]}</span>
                   <input
@@ -535,7 +537,7 @@ export default function MdotCalculator({ tool, workspace, desktop }: Props) {
         </div>
         <aside className="calculator-review">
           <h2>Project quantities</h2>
-          <p className="mdot-print">{fields.map((k) => labels[k] + " · " + (project[k] || "—")).join(" / ")}</p>
+          <p className="mdot-print">{fields.map((k) => labels[k] + " · " + (reportProject[k] || "—")).join(" / ")}</p>
           {schedule && !fatal ? (
             <>
               <div className="mdot-scroll">

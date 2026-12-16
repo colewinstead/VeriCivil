@@ -39,10 +39,11 @@ function closeForUpdate(window) {
 }
 
 class Updates extends EventEmitter {
-  constructor(updater, { enabled, version, isDirty, closeWindows, record, discover, validateUpdate = () => true, downloadHint = 'Get the latest download at vericivil.com/downloads.' }) {
+  constructor(updater, { enabled, version, isDirty, blocker = () => "", closeWindows, record, discover, validateUpdate = () => true, downloadHint = 'Get the latest download at vericivil.com/downloads.' }) {
     super();
     this.updater = updater;
     this.isDirty = isDirty;
+    this.blocker = blocker;
     this.closeWindows = closeWindows;
     this.record = record;
     this.enabled = enabled;
@@ -88,8 +89,9 @@ class Updates extends EventEmitter {
         await this.updater.downloadUpdate();
       }
       if (action === 'install' && this.state.status === 'downloaded') {
-        if (this.isDirty()) {
-          this.publish({ message: 'Save your project before restarting to install the update.' });
+        const blocker = this.blocker();
+        if (blocker || this.isDirty()) {
+          this.publish({ message: blocker || 'Save your project before restarting to install the update.' });
           return this.state;
         }
         // Close through the normal unsaved-work guard before invoking the updater.

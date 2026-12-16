@@ -20,6 +20,20 @@ original.start().then(async (window) => {
   assert.equal(readFileSync(path.join(appDirectory, 'icon.png')).equals(readFileSync(path.join(root, edition.id === 'vericivil' ? 'web/public/brand/vericivil-icon.png' : 'desktop/icons/superelevation.png'))), true);
   assert.equal(app.getName(), edition.productName);
   assert.equal(await window.webContents.executeJavaScript('document.title'), edition.windowTitle);
+  assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.calculator-home')"), true);
+  for (let attempt = 0; attempt < 200; attempt++) {
+    if (await window.webContents.executeJavaScript("!!document.querySelector('.desktop-recovery button:not(:disabled)')")) break;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.desktop-recovery')"), true);
+  await window.webContents.executeJavaScript("document.querySelector('.desktop-recovery button').click()");
+  for (let attempt = 0; attempt < 200; attempt++) {
+    if (await window.webContents.executeJavaScript("document.querySelector('.project-header')?.textContent.includes('Recovery acceptance') && !!document.querySelector('.desktop-runtime.ready')")) break;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.equal(await window.webContents.executeJavaScript("document.querySelector('.project-header')?.textContent.includes('Recovery acceptance') && !!document.querySelector('.desktop-runtime.ready')"), true);
+  assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.desktop-recovery')"), false);
+  console.log('PASS: startup recovery restores a saved workspace through the shared project loader.');
   assert.equal(await window.webContents.executeJavaScript("document.querySelector('.desktop-toolbar h1').textContent"), edition.headerTitle);
   assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.desktop-preview-label')"), !!edition.desktopLabel);
   assert.equal(await window.webContents.executeJavaScript('!!document.querySelector("footer")'), edition.showFooter);
@@ -123,19 +137,6 @@ original.start().then(async (window) => {
   assert.equal(result.remoteBlocked,true);
   assert.deepEqual(result.rendererSecurity,{require:'undefined',node:'undefined'});
   assert.match(result.ui,/desktop-workspace/);
-  for (let attempt = 0; attempt < 200; attempt++) {
-    if (await window.webContents.executeJavaScript("!!document.querySelector('.desktop-recovery button:not(:disabled)')")) break;
-    await new Promise(resolve => setTimeout(resolve, 50));
-  }
-  assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.desktop-recovery')"), true);
-  await window.webContents.executeJavaScript("document.querySelector('.desktop-recovery button').click()");
-  for (let attempt = 0; attempt < 200; attempt++) {
-    if (await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('input')).some(input => input.value === 'Recovery acceptance')")) break;
-    await new Promise(resolve => setTimeout(resolve, 50));
-  }
-  assert.equal(await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('input')).some(input => input.value === 'Recovery acceptance')"), true);
-  assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.desktop-recovery')"), false);
-  console.log('PASS: startup recovery restores a saved workspace through the shared project loader.');
   const folder = await mkdtemp(path.join(tmpdir(), 'vericivil-native-dialog-'));
   const originalDialog = dialog.showSaveDialog;
   try {
@@ -288,11 +289,11 @@ original.start().then(async (window) => {
   nativeTheme.themeSource='system';
   await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Updates').click()");
   for (let attempt = 0; attempt < 100; attempt++) {
-    if (await window.webContents.executeJavaScript("!!document.querySelector('dialog[open]')")) break;
+    if (await window.webContents.executeJavaScript("!!document.querySelector('.desktop-update-dialog[open]')")) break;
     await new Promise(resolve => setTimeout(resolve, 20));
   }
-  assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('dialog[open]')"), true);
-  assert.match(await window.webContents.executeJavaScript("document.querySelector('dialog').textContent"), /manual updates/);
+  assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.desktop-update-dialog[open]')"), true);
+  assert.match(await window.webContents.executeJavaScript("document.querySelector('.desktop-update-dialog').textContent"), /manual updates/);
   for (const [notes, expected] of [
     ['<h2>Download the desktop app</h2><p>Choose one installer.</p><table><tr><th>Computer</th><th>VeriCivil edition</th></tr><tr><td>Windows x64</td><td>Windows installer</td></tr></table><p>Read the download guide and full asset breakdown.</p><h2>What\'s Changed</h2><ul><li>Clarify release downloads by @colewinstead in #113</li></ul><p><strong>Full Changelog</strong>: <a href="https://github.com/colewinstead/VeriCivil/compare/v1.9.2...v1.9.3">v1.9.2...v1.9.3</a></p>', 'What\'s Changed\n• Clarify release downloads by @colewinstead in #113'],
     ['<p>Code signing policy: <a href="https://vericivil.com/code-signing" rel="nofollow">Signing policy</a>.</p><h2>What\'s Changed</h2><ul><li>Add AASHTO Case II by <a class="user-mention" data-hovercard-url="/users/colewinstead/hovercard" href="https://github.com/colewinstead">@colewinstead</a> in <a href="https://github.com/colewinstead/VeriCivil/pull/85">#85</a></li></ul><p><strong>Full Changelog</strong>: v1.7.4…v1.7.5</p>', 'What\'s Changed\n• Add AASHTO Case II by @colewinstead in #85'],
@@ -304,18 +305,19 @@ original.start().then(async (window) => {
     ['', null],
     ['<script>window.updateNotesExecuted=true</script>', null],
   ]) {
+    const expectedNotes = edition.id === "neutral" ? null : expected;
     window.webContents.send('desktop:update', { status: 'available', version: '1.7.5', nextVersion: '1.7.6', notes });
     for (let attempt = 0; attempt < 100; attempt++) {
-      if (await window.webContents.executeJavaScript(`(document.querySelector('.update-notes')?.textContent ?? null) === ${JSON.stringify(expected)}`)) break;
+      if (await window.webContents.executeJavaScript(`(document.querySelector('.update-notes')?.textContent ?? null) === ${JSON.stringify(expectedNotes)}`)) break;
       await new Promise(resolve => setTimeout(resolve, 20));
     }
-    assert.equal(await window.webContents.executeJavaScript("document.querySelector('.update-notes')?.textContent ?? null"), expected);
+    assert.equal(await window.webContents.executeJavaScript("document.querySelector('.update-notes')?.textContent ?? null"), expectedNotes);
     assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.update-notes a, .update-notes img, .update-notes script, .update-notes style') || !!window.updateNotesExecuted"), false);
-    assert.equal(await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('dialog button')).some(button => button.textContent === 'Download update')"), true);
-    if (notes.startsWith('<h2>Download the desktop app</h2>') && process.env.VERICIVIL_CAPTURE_DIR) {
+    assert.equal(await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('.desktop-update-dialog button')).some(button => button.textContent === 'Download update')"), true);
+    if (expectedNotes && notes.startsWith('<h2>Download the desktop app</h2>') && process.env.VERICIVIL_CAPTURE_DIR) {
       const { mkdir, writeFile } = require('node:fs/promises');
       await mkdir(process.env.VERICIVIL_CAPTURE_DIR, { recursive: true });
-      await window.webContents.executeJavaScript("document.querySelector('dialog details').open = true");
+      await window.webContents.executeJavaScript("document.querySelector('.desktop-update-dialog details').open = true");
       for (const theme of ['light', 'dark']) {
         nativeTheme.themeSource = theme;
         await new Promise(resolve => setTimeout(resolve, 250));
@@ -325,8 +327,8 @@ original.start().then(async (window) => {
     }
   }
   console.log('PASS: update descriptions show readable text, decoded entities and separate list items without inserting remote HTML.');
-  await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('dialog button')).find(button => button.textContent === 'Close').click()");
-  assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('dialog[open]')"), false);
+  await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('.desktop-update-dialog button')).find(button => ['Close', 'Update Later'].includes(button.textContent)).click()");
+  assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.desktop-update-dialog[open]')"), false);
   for (const status of ['current', 'available', 'manual', 'downloaded', 'disabled']) {
     const visible = ['available', 'manual', 'downloaded'].includes(status);
     window.webContents.send('desktop:update', { status, version: '1.9.0', nextVersion: visible ? '1.9.1' : '' });
@@ -336,7 +338,7 @@ original.start().then(async (window) => {
     }
     assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.desktop-update-notice')"), visible, status);
     assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.desktop-toolbar .desktop-update-highlight')"), visible, status);
-    assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('dialog[open]')"), false, 'Update notice does not interrupt work');
+    assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.desktop-update-dialog[open]')"), false, 'Update notice does not interrupt work');
     if (!visible) continue;
     assert.match(await window.webContents.executeJavaScript("document.querySelector('.desktop-update-notice [role=status]').textContent"), /1\.9\.1/);
     if (status === 'available' && process.env.VERICIVIL_CAPTURE_DIR) {
@@ -350,8 +352,8 @@ original.start().then(async (window) => {
       nativeTheme.themeSource = 'system';
     }
     await window.webContents.executeJavaScript("document.querySelector('.desktop-update-notice button').click()");
-    assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('dialog[open]')"), true, 'Review update opens existing dialog');
-    await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('dialog button')).find(button => button.textContent === 'Close').click()");
+    assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.desktop-update-dialog[open]')"), true, 'Review update opens existing dialog');
+    await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('.desktop-update-dialog button')).find(button => ['Close', 'Update Later'].includes(button.textContent)).click()");
   }
   console.log('PASS: desktop update notice and toolbar highlight persist for available/manual/downloaded updates; review opens the dialog without forcing it.');
   await window.webContents.executeJavaScript(`window.setReverseField = (name, value) => {
@@ -580,16 +582,19 @@ original.start().then(async (window) => {
     if (await window.webContents.executeJavaScript("!!document.querySelector('.runtime-gate button')")) break;
     await new Promise(resolve => setTimeout(resolve, 50));
   }
-  assert.equal(await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('input')).some(input => input.value === 'Synthetic free sample')"), true);
+  assert.equal(await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('.desktop-workspace input')).some(input => input.value === 'Training example')"), true);
   await window.webContents.executeJavaScript("document.querySelector('.runtime-gate button').click()");
   for (let attempt = 0; attempt < 600; attempt++) {
     if (await window.webContents.executeJavaScript("!!document.querySelector('.desktop-runtime.ready')")) break;
     await new Promise(resolve => setTimeout(resolve, 50));
   }
   assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.desktop-runtime.ready')"), true);
-  assert.equal(await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('input')).some(input => input.value === 'Synthetic free sample')"), true);
+  assert.equal(await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('.desktop-workspace input')).some(input => input.value === 'Training example')"), true);
   console.log('PASS: worker failure offers retry and retains the project inputs.');
-  const selectCalculator = label => window.webContents.executeJavaScript(`Array.from(document.querySelectorAll('[aria-label="Project calculators"] button')).find(button=>button.textContent===${JSON.stringify(label)}).click()`);
+  const selectCalculator = async label => {
+    await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('.roadway-workspace-toolbar button')).find(button => button.textContent === 'Home')?.click()");
+    await window.webContents.executeJavaScript(`Array.from(document.querySelectorAll('.calculator-home button')).find(button => button.querySelector('strong').textContent === ${JSON.stringify(label)}).click()`);
+  };
   await selectCalculator('Guardrail');
   for (let attempt = 0; attempt < 600; attempt++) {
     if (await window.webContents.executeJavaScript("!!document.querySelector('.guardrail-results')")) break;
@@ -701,7 +706,7 @@ original.start().then(async (window) => {
     }
   }
   await selectCalculator('Superelevation');
-  assert.equal(await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('input')).some(input => input.value === 'Synthetic free sample')"), true);
+  assert.equal(await window.webContents.executeJavaScript("Array.from(document.querySelectorAll('.desktop-workspace input')).some(input => input.value === 'Training example')"), true);
   console.log('PASS: all seven tools open offline, Guardrail exports PDF and DXF, and switching tools preserves inputs.');
   console.log('PASS: native save bridge writes and cancels correctly; laptop/wide layout:',JSON.stringify(geometry));
   console.log('PASS: actual offline Electron worker matches native Python; LandXML, project roundtrip, PDF, ORD CSV and overlay DXF passed; remote requests blocked and renderer isolated.');

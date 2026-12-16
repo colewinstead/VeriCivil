@@ -124,3 +124,5 @@ class ReportModel:
     snapshot: CalculationSnapshot
     style: ReportStyle
     generated_time: str
+    county: str = ""
+    project_number_label: str = "Job Number"

@@ -136,8 +136,8 @@ test("renders the calculator directory and crushed stone base workspace", async 
   assert.equal(directoryResponse.status, 200);
   assert.equal(stoneResponse.status, 200);
   const [directory, stone] = await Promise.all([directoryResponse.text(), stoneResponse.text()]);
-  assert.match(directory, /Focused tools for/i);
-  assert.match(directory, /Superelevation Calculator/i);
+  assert.match(directory, /<h2>Quantities<\/h2>/i);
+  assert.match(directory, /<strong>Superelevation<\/strong>/i);
   assert.match(directory, /Crushed Stone Base/i);
   assert.match(stone, /Crushed Stone Base Tonnage Calculator \| VeriCivil/i);
   assert.match(stone, /Roadway segments/i);
@@ -186,7 +186,7 @@ test("renders superelevation at its permanent route and preserves compatibility 
   assert.match(html, /<strong>100\+32\.10<\/strong>/);
   assert.match(html, /<img[^>]+src="\/showcase\/superelevation-sample-results\.webp"/);
   await access(new URL("../public/showcase/superelevation-sample-results.webp", import.meta.url));
-  assert.match(html, /CalculatorWorkspace-[^"']+\.js/i);
+  assert.match(html, /CalculatorWebWorkspace-[^"']+\.js/i);
   assert.match(source, /Private browser engine/i);
   assert.match(source, /isAashto && result\.e_note/);
   assert.match(source, /Select LandXML/i);

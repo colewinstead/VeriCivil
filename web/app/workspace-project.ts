@@ -1,5 +1,5 @@
 export const PROJECT_FORMAT = "vericivil.workspace";
-export const PROJECT_VERSION = 8;
+export const PROJECT_VERSION = 9;
 export const MAX_WORKSPACE_BYTES = 64 * 1024 * 1024;
 export const MDOT = ["ss2a", "ss3", "junction", "excavation"] as const;
 export type MdotTool = typeof MDOT[number];
@@ -7,6 +7,34 @@ export const TOOLS = ["superelevation", "guardrail", "crushed_stone_base", ...MD
 export type Tool = typeof TOOLS[number];
 export type Section = Record<string, unknown>;
 export type Sections = Partial<Record<Tool, Section>>;
+export const PROJECT_FIELDS = ["name", "number", "county"] as const;
+export type ProjectField = typeof PROJECT_FIELDS[number];
+export type ProjectInfo = Record<ProjectField, string>;
+export const EMPTY_PROJECT_INFO: ProjectInfo = { name: "", number: "", county: "" };
+
+export function legacyProjectInfo(sections: Sections) {
+  const candidates: Record<ProjectField, { tool: Tool; value: string }[]> = { name: [], number: [], county: [] };
+  function collect(tool: Tool, field: ProjectField, value: unknown) {
+    if (typeof value === "string" && value.trim() && !candidates[field].some(item => item.value === value)) {
+      candidates[field].push({ tool, value });
+    }
+  }
+  const superVars = sections.superelevation?.vars;
+  if (object(superVars)) collect("superelevation", "name", superVars.project_name);
+  const guardrail = sections.guardrail?.values;
+  if (object(guardrail)) {
+    collect("guardrail", "name", guardrail.project);
+    collect("guardrail", "number", guardrail.job_number);
+  }
+  for (const tool of MDOT) {
+    const section = sections[tool];
+    collect(tool, "county", section?.county);
+    if (tool === "excavation") collect(tool, "name", section?.name);
+    else collect(tool, "number", section?.projectNumber);
+  }
+  return candidates;
+}
+
 export type Landxml = { filename: string; content: string; sha256: string; alignment_index?: number };
 
 export function object(value: unknown): value is Section {
@@ -128,14 +156,14 @@ function extract(sections: Sections) {
   return { calculators, landxml: files };
 }
 
-export function writeProject(sections: Sections, active: Tool) {
-  const content = JSON.stringify({ format: PROJECT_FORMAT, version: PROJECT_VERSION, active, ...extract(sections) });
+export function writeProject(sections: Sections, active: Tool, project?: ProjectInfo) {
+  const content = JSON.stringify({ format: PROJECT_FORMAT, version: project ? PROJECT_VERSION : 8, active, project, ...extract(sections) });
   boundedText(content);
   return content;
 }
 
 export async function readProject(content: string, guardrailFields?: string[]):
-  Promise<{ sections: Sections; active: Tool; legacy: boolean }> {
+  Promise<{ sections: Sections; active: Tool; legacy: boolean; project?: ProjectInfo }> {
   boundedText(content);
   const parsed: unknown = JSON.parse(content);
   if (!object(parsed)) throw new Error("Choose a saved roadway project.");
@@ -155,8 +183,16 @@ export async function readProject(content: string, guardrailFields?: string[]):
     }
     return { sections: { [tool]: parsed } as Sections, active: tool, legacy: true };
   }
-  if (parsed.version !== PROJECT_VERSION || !object(parsed.calculators) || !object(parsed.landxml) ||
+  if ((parsed.version !== 8 && parsed.version !== PROJECT_VERSION) || !object(parsed.calculators) || !object(parsed.landxml) ||
       !TOOLS.includes(parsed.active as Tool)) throw new Error("Unsupported roadway project version.");
+  let project: ProjectInfo | undefined;
+  if (parsed.version === PROJECT_VERSION) {
+    const info = parsed.project;
+    if (!object(info) || PROJECT_FIELDS.some(field => typeof info[field] !== "string")) {
+      throw new Error("Invalid shared project information.");
+    }
+    project = { name: info.name as string, number: info.number as string, county: info.county as string };
+  }
   const sections: Sections = {};
   const checked = new Map<string, string>();
   for (const [key, raw] of Object.entries(parsed.calculators)) {
@@ -176,5 +212,5 @@ export async function readProject(content: string, guardrailFields?: string[]):
     if (!checked.has(ref.sha256)) checked.set(ref.sha256, (await source(embedded)).content);
     sections[tool] = { ...raw, landxml_source: { ...embedded, content: checked.get(ref.sha256) } };
   }
-  return { sections, active: parsed.active as Tool, legacy: false };
+  return { sections, active: parsed.active as Tool, legacy: false, project };
 }

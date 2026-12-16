@@ -61,6 +61,28 @@ app.whenReady().then(async () => {
     input.files = transfer.files; input.dispatchEvent(new Event('change', {bubbles:true}));
   })()`);
   await window.loadURL(process.env.GUARDRAIL_TEST_URL || "http://localhost:3001/calculators/guardrail");
+  const checkWorkspaceHistory = async () => {
+    await js("window.guardrailPrompts=0; window.confirm=()=>{window.guardrailPrompts++;return false}; void 0");
+    await js(`${button("Home")}.click()`);
+    await wait("location.pathname === '/calculators' && !!document.querySelector('.calculator-home')");
+    await js("history.back()");
+    await wait("location.pathname.endsWith('/guardrail') && !document.querySelector('[name=adt]').closest('[hidden]')");
+    assert.equal(await js("document.querySelector('[name=adt]').value"), "6,001");
+    await js("history.forward()");
+    await wait("location.pathname === '/calculators' && !!document.querySelector('.calculator-home')");
+    await js(`document.querySelector('.calculator-home a[href="/calculators/guardrail"]').click()`);
+    await wait("location.pathname.endsWith('/guardrail') && !document.querySelector('[name=adt]').closest('[hidden]')");
+    assert.equal(await js("document.querySelector('[name=adt]').value"), "6,001");
+    assert.equal(await js("window.guardrailPrompts"), 0);
+  };
+  if (process.env.VERICIVIL_WORKSPACE_ONLY === "1") {
+    await wait("Object.keys(document.querySelector('[name=adt]') || {}).some(key => key.startsWith('__reactProps$'))");
+    await change("adt", "6,001");
+    await wait("document.querySelector('.roadway-workspace-toolbar').textContent.includes('Unsaved changes')");
+    await checkWorkspaceHistory();
+    console.log("Browser workspace history passed.");
+    clearTimeout(timer); app.exit(0); return;
+  }
   await wait("document.querySelector('.guardrail-runtime.ready') && document.querySelector('.guardrail-results')");
   assert.ok((await js("document.querySelector('.guardrail-results').innerText")).includes("130.6458"));
   // Exercise same-document Back and Forward before changing the inputs.
@@ -69,18 +91,7 @@ app.whenReady().then(async () => {
   assert.equal(await js("!!document.querySelector('.guardrail-results')"), false, "Hide stale results immediately");
   assert.equal(await js(`${button("Download calculation PDF")}.disabled`), true);
   await wait("!!document.querySelector('.guardrail-results')");
-  await js("window.confirm=()=>false; document.querySelector('a[href=\"/calculators\"]').click()");
-  assert.ok((await js("location.pathname")).includes("/guardrail"));
-  await js("window.guardrailPrompts=0; window.confirm=()=>{window.guardrailPrompts++;return false}; history.back()");
-  await wait("window.guardrailPrompts === 1 && location.search === '?history=later'");
-  assert.equal(await js("document.querySelector('[name=adt]').value"), "6,001");
-  await js("window.confirm=()=>true; history.back()");
-  await wait("location.search === '?history=earlier'");
-  await js("window.confirm=()=>{window.guardrailPrompts++;return false}; history.forward()");
-  await wait("window.guardrailPrompts === 2 && location.search === '?history=earlier'");
-  assert.equal(await js("document.querySelector('[name=adt]').value"), "6,001");
-  await js("window.confirm=()=>true; history.forward()");
-  await wait("location.search === '?history=later'");
+  await checkWorkspaceHistory();
   await change("adt", "6,00");
   await wait("!!document.querySelector('.guardrail-error')");
   assert.equal(await js(`${button("Download calculation PDF")}.disabled`), true);
