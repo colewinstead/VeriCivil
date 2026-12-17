@@ -21,6 +21,16 @@
   font-size: 0.85rem;
   font-variant-numeric: tabular-nums;
 }
+.mdot-scroll > table {
+  table-layout: fixed;
+}
+.mdot-scroll td button {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .mdot th,
 .mdot td {
   text-align: right;
@@ -152,6 +162,9 @@
   .mdot .mdot-detail,
   .mdot tr {
     break-inside: avoid;
+  }
+  .mdot .calculator-review[data-incomplete] :is(.mdot-scroll, .mdot-print) {
+    display: none;
   }
   .mdot tfoot {
     display: table-row-group;

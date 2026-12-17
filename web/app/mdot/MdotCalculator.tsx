@@ -10,6 +10,7 @@ import {
   fresh,
   inputs,
   quantities,
+  scheduleInputKey,
   schedules,
   type Project,
   type Result,
@@ -18,6 +19,8 @@ import {
   type Tables,
 } from "./schedules";
 import BoxPlan from "./BoxPlan";
+import { createWorkbook as junctionWorkbook } from "./JB-1.mjs";
+import { createWorkbook as excavationWorkbook } from "./StrExc.mjs";
 import "../calculator-form.css";
 import "./mdot.css";
 
@@ -369,18 +372,25 @@ export default function MdotCalculator({ tool, workspace, desktop }: Props) {
   const [selected, select] = useState(0);
   const [tables, setTables] = useState<Tables>();
   const [worker, setWorker] = useState<Worker>();
-  const [answer, setAnswer] = useState<{ source: Project; data?: Schedule; error?: string }>();
+  const [answer, setAnswer] = useState<{ key: string; data?: Schedule; error?: string }>();
   const [fatal, setFatal] = useState("");
   const [notice, setNotice] = useState("");
   const reportProject: Project = { ...project, county: workspace.projectInfo.county,
     ...(tool === "excavation" ? { name: workspace.projectInfo.name } : { projectNumber: workspace.projectInfo.number }) };
   const rows = project[config.key] as Row[];
   const current = rows[selected];
-  const output = answer?.source === project ? answer : undefined;
-  const schedule = output?.data;
+  const inputKey = scheduleInputKey(tool, rows);
+  const output = answer?.key === inputKey ? answer : undefined;
+  const schedule = !fatal && answer?.data?.rows.length === rows.length ? answer.data : undefined;
   const totals = schedule?.totals;
+  const canExport = !!totals && !!output;
+  const error = output?.error || output?.data?.rows[selected]?.error;
+  const updating = !!worker && rows.length > 0 && !output && !fatal;
+  const columns = quantities(tool, {});
   const result = schedule?.rows[selected]?.value;
-  const error = fatal || output?.error || schedule?.rows[selected]?.error;
+  const detailRow = updating && result && answer
+    ? { ...current, ...JSON.parse(answer.key)[selected], id: current.id }
+    : current;
   const fields =
     tool === "excavation"
       ? ["name", "county", "date"]
@@ -410,22 +420,22 @@ export default function MdotCalculator({ tool, workspace, desktop }: Props) {
   }, [tool]);
 
   useEffect(() => {
-    if (!worker || !rows.length) return;
+    if (!worker || inputKey === "[]") return;
     const id = crypto.randomUUID();
     const receive = ({ data }: MessageEvent) => {
-      if (data.id === id) setAnswer({ source: project, data: data.result, error: data.error?.message });
+      if (data.id === id) setAnswer({ key: inputKey, data: data.result, error: data.error?.message });
     };
     worker.addEventListener("message", receive);
     const timer = setTimeout(
       () =>
-        worker.postMessage({ calculator: tool, operation: "calculate", id, payload: { rows: rows.map(inputs) } }),
+        worker.postMessage({ calculator: tool, operation: "calculate", id, payload: { rows: JSON.parse(inputKey) } }),
       100,
     );
     return () => {
       clearTimeout(timer);
       worker.removeEventListener("message", receive);
     };
-  }, [worker, project, rows, tool]);
+  }, [worker, inputKey, tool]);
 
   function change(patch: Partial<Project>) {
     const next = { ...project, ...patch };
@@ -446,14 +456,14 @@ export default function MdotCalculator({ tool, workspace, desktop }: Props) {
     select(Math.max(0, selected - 1));
   }
   async function excel() {
-    if (!schedule || !totals || fatal) return;
+    if (!canExport || !schedule || !totals) return;
     workspace.onBusy(true);
     try {
       const values = schedule.rows.map((r) => r.value!);
       const bytes =
         tool === "junction"
-          ? (await import("./JB-1.mjs")).createWorkbook({ ...reportProject, boxes: rows.map(inputs) }, values)
-          : (await import("./StrExc.mjs")).createWorkbook(reportProject, values, totals);
+          ? junctionWorkbook({ ...reportProject, boxes: rows.map(inputs) }, values)
+          : excavationWorkbook(reportProject, values, totals);
       const name = tool === "junction" ? "JB-quantities.xlsx" : "Structure-excavation.xlsx";
       if (desktop) {
         if ((await desktop.saveFile(name, bytes)) === "cancelled") return;
@@ -533,67 +543,58 @@ export default function MdotCalculator({ tool, workspace, desktop }: Props) {
               }
             />
           )}
-          {error && <p role="alert">{error}</p>}
         </div>
-        <aside className="calculator-review">
+        <aside className="calculator-review" data-incomplete={!canExport || undefined}>
           <h2>Project quantities</h2>
           <p className="mdot-print">{fields.map((k) => labels[k] + " · " + (reportProject[k] || "—")).join(" / ")}</p>
-          {schedule && !fatal ? (
-            <>
-              <div className="mdot-scroll">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>ID / station</th>
-                      {quantities(tool, {}).map(([k]) => (
-                        <th key={k}>{k}</th>
+          <p className="calculator-help" role="status" id="mdot-result-status">
+            {fatal ? "Reload to restart the engine." : !rows.length ? "Add a pipe to start the schedule."
+              : updating ? (schedule ? "Updating… Showing previous quantities." : "Calculating quantities…")
+              : !worker ? "Preparing local calculations…" : canExport ? "Quantities are current." : "Review the incomplete records."}
+          </p>
+          <div className="mdot-scroll">
+            <table aria-describedby="mdot-result-status">
+              <thead>
+                <tr>
+                  <th scope="col">ID / station</th>
+                  {columns.map(([key]) => <th scope="col" key={key}>{key}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row, i) => {
+                  const record = schedule?.rows[i];
+                  const rowLabel = label(row) || String(i + 1);
+                  return (
+                    <tr key={i} aria-current={i === selected}>
+                      <td><button title={rowLabel} onClick={() => select(i)}>{rowLabel}</button></td>
+                      {quantities(tool, record?.value ?? {}).map(([key, value], column) => (
+                        <td key={key} title={record?.error}>
+                          {record?.value ? fmt(value)
+                            : column === 0 && record?.error ? "Invalid" : "—"}
+                        </td>
                       ))}
                     </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((r, i) => {
-                      const record = schedule.rows[i];
-                      return (
-                        <tr key={i} aria-current={i === selected}>
-                          <td>
-                            <button onClick={() => select(i)}>{label(r) || i + 1}</button>
-                          </td>
-                          {record.value ? (
-                            quantities(tool, record.value).map(([k, v]) => <td key={k}>{fmt(v)}</td>)
-                          ) : (
-                            <td colSpan={4}>{record.error}</td>
-                          )}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                  {totals && (
-                    <tfoot>
-                      <tr>
-                        <th>Total</th>
-                        {quantities(tool, totals).map(([k, v]) => (
-                          <th key={k}>{fmt(v)}</th>
-                        ))}
-                      </tr>
-                    </tfoot>
-                  )}
-                </table>
-              </div>
-              {result && (
-                <div className="mdot-screen">
-                  <Details row={current} result={result} />
-                </div>
-              )}
-              {totals && (
-                <div className="mdot-print">
-                  {rows.map((r, i) => (
-                    <Details row={r} result={schedule.rows[i].value!} key={i} />
-                  ))}
-                </div>
-              )}
-            </>
-          ) : (
-            <p>{!rows.length ? "Add a pipe to start the schedule." : error || "Calculating…"}</p>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <th scope="row">Total</th>
+                  {quantities(tool, totals ?? {}).map(([key, value]) => <td key={key}>{totals ? fmt(value) : "—"}</td>)}
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          {error && <p role="alert">{error}</p>}
+          {result && (
+            <div className="mdot-screen">
+              <Details row={detailRow} result={result} />
+            </div>
+          )}
+          {canExport && schedule && (
+            <div className="mdot-print">
+              {rows.map((row, i) => <Details row={row} result={schedule.rows[i].value!} key={i} />)}
+            </div>
           )}
           <p className="calculator-help">
             {!totals
@@ -608,11 +609,11 @@ export default function MdotCalculator({ tool, workspace, desktop }: Props) {
                 }[tool]}
           </p>
           <div className="mdot-actions">
-            <button disabled={!totals || !!fatal} onClick={() => window.print()}>
+            <button disabled={!canExport} onClick={() => window.print()}>
               Print / Save PDF
             </button>
             {(tool === "junction" || tool === "excavation") && (
-              <button disabled={!totals || !!fatal} onClick={excel}>
+              <button disabled={!canExport} onClick={excel}>
                 Export Excel
               </button>
             )}

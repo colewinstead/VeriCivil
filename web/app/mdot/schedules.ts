@@ -115,6 +115,22 @@ export function inputs(row: Row) {
   return row;
 }
 
+const calculationFields = {
+  ss2a: ["length", "width", "height", "pavement", "openings"],
+  ss3: ["type", "pipeId", "height"],
+  junction: ["type", "height", "pipes"],
+  excavation: ["size", "length", "depth", "fes"],
+} as const satisfies Record<MdotTool, readonly (keyof Row)[]>;
+
+export function scheduleInputKey(tool: MdotTool, rows: Row[]) {
+  return JSON.stringify(rows.map(row => {
+    const values = inputs(row);
+    const fields = Object.fromEntries(calculationFields[tool].map(field => [field, values[field]]));
+    // Excavation requires an ID for validation, while its text only labels the record.
+    return tool === "excavation" ? { ...fields, id: typeof row.id === "string" && row.id.trim() ? "pipe" : "" } : fields;
+  }));
+}
+
 export function quantities(tool: MdotTool, values: Quantities) {
   if (tool === "excavation")
     return [

@@ -38,6 +38,13 @@ function download(file: Download) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function calculationSignature(values: Values) {
+  return JSON.stringify({
+    ...values, project: "", route_location: "", job_number: "", prepared_by: "", checked_by: "",
+    calculation_date: "", pdf_style: manifest.defaults.pdf_style, include_appendices: manifest.defaults.include_appendices,
+  });
+}
+
 const format = (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
 
 export default function GuardrailCalculator({ desktop, workspace }: { desktop?: DesktopHost; workspace?: ToolWorkspace } = {}) {
@@ -55,7 +62,7 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
   const [busy, setBusy] = useState(false);
   const [calculateNow, setCalculateNow] = useState(0);
   const [openPdf, setOpenPdf] = useState(true);
-  const [calculation, setCalculation] = useState<{ signature: string; data: Calculation } | null>(null);
+  const [calculation, setCalculation] = useState<{ signature: string; attempt: number; data?: Calculation; error?: string }>();
   const worker = useRef<Worker | null>(null);
   const pending = useRef(new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>());
   const nextId = useRef(0);
@@ -63,7 +70,12 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
   const fileInput = useRef<HTMLInputElement>(null);
   const signature = JSON.stringify(values);
   const dirty = signature !== baseline || drawingChanged;
-  const result = calculation?.signature === signature ? calculation.data : null;
+  const inputKey = calculationSignature(values);
+  const current = calculation?.signature === inputKey && calculation.attempt === calculateNow;
+  const displayed = runtime === "ready" ? calculation?.data : undefined;
+  const result = current ? displayed : undefined;
+  const calculationError = current && calculation.error;
+  const updating = runtime === "ready" && !current;
   const divided = values.facility === "divided_highway";
   const clearzone = values.offset_source === "clearzone";
   const threeR = values.clear_zone_criteria === "3r";
@@ -116,12 +128,14 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
     if (runtime !== "ready") return;
     let active = true;
     const timer = setTimeout(() => {
-      request<Calculation>("calculate", { values }).then(data => {
-        if (active) { setCalculation({ signature, data }); setError(""); }
-      }).catch(reason => { if (active) { setCalculation(null); setError(reason.message); } });
+      request<Calculation>("calculate", { values: JSON.parse(inputKey) }).then(data => {
+        if (active) setCalculation({ signature: inputKey, attempt: calculateNow, data });
+      }).catch(reason => {
+        if (active) setCalculation({ signature: inputKey, attempt: calculateNow, error: reason.message });
+      });
     }, 350);
     return () => { active = false; clearTimeout(timer); };
-  }, [request, runtime, signature, values, calculateNow]);
+  }, [request, runtime, inputKey, calculateNow]);
 
   useEffect(() => {
     if (!dirty || workspace) return;
@@ -195,6 +209,7 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
 
   async function exportFile(operation: "export_pdf" | "project_save" | "export_dxf") {
     if (operation === "project_save" && workspace) { await workspace.save(); return; }
+    if (!result || busy) return;
     if (operation === "export_dxf" && drawing.mode === "landxml" && (changedSource || !source || !inspection)) {
       setError("Review and select the LandXML alignment before exporting the overlay."); return;
     }
@@ -245,7 +260,7 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
       if (dirty && !window.confirm("Replace your unsaved Guardrail inputs with this project?")) return;
       const nextSignature = JSON.stringify(loaded.values);
       latest.current = loaded.values; setValues(loaded.values); setBaseline(nextSignature);
-      setCalculation({ signature: nextSignature, data: loaded.calculation });
+      setCalculation({ signature: calculationSignature(loaded.values), attempt: calculateNow, data: loaded.calculation });
       setNotice(loaded.engine_changed ? "Project reopened and recalculated with the currently bundled engine. Its source revision differs from the saved project; review the results." : "Project reopened and recalculated. Saved result numbers are never reused.");
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not open this project. Your inputs are unchanged."); }
     finally { setBusy(false); if (fileInput.current) fileInput.current.value = ""; }
@@ -335,7 +350,7 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
               {select("opposing_distance_mode", "Opposing crossing distance", [["manual", "Enter a custom distance"], ["calculated", "Use calculated distance"]])}
               {values.opposing_distance_mode === "manual" && field("added_distance", "Added opposing distance", "ft", { hint: "Added to L2. A custom crossing is used for calculation and PDF only." })}
             </>}
-          </div><p className="calculator-help">{divided ? "Calculated crossing uses both directions’ lane counts, lane width, and median width." : "Opposing offset is L2 plus one lane width."} {result && <>Opposing L2 used: <strong>{format(result.roadway.L2_opp)} ft</strong>. Added crossing distance: <strong>{format(result.roadway.added_distance)} ft</strong>.</>}</p></section>
+          </div><p className="calculator-help">{divided ? "Calculated crossing uses both directions’ lane counts, lane width, and median width." : "Opposing offset is L2 plus one lane width."} Opposing L2 used: <strong>{result ? format(result.roadway.L2_opp) + " ft" : "—"}</strong>. Added crossing distance: <strong>{result ? format(result.roadway.added_distance) + " ft" : "—"}</strong>.</p></section>
           <section><h2>Hazard &amp; barrier</h2><div className="calculator-fields">
             {select("offset_source", "Hazard offset source", [["clearzone", "Select from clear-zone table"], ["direct", "Enter LA directly"]])}
             {clearzone ? <>
@@ -363,16 +378,19 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
       </form>
       <aside className="calculator-review guardrail-review" aria-labelledby="guardrail-results">
         <h2 id="guardrail-results">Length review</h2>
-        {result ? <>
-          <p className="calculator-help">The same accepted inputs supply the results and calculation sheet.</p>
-          <table className="guardrail-results"><caption>Calculated lengths in feet</caption><thead><tr><th scope="col">Length</th><th scope="col">Near side</th><th scope="col">Opposing</th></tr></thead><tbody>
-            {([
-              ["Runout, LR", "LR", "LR"], ["Minimum X", "X_min_near", "X_min_opp"],
-              ["Required rail, B / D", "B_required", "D_required"], ["Rounded rail, B / D", "B", "D", true],
-              ["Overall, A / C", "A", "C", true], ["Including gating", "A_plus_gating", "C_plus_gating"],
-            ] as const).map(([label, near, opposing, highlight]) => <tr key={label} className={highlight ? "guardrail-length-emphasis" : undefined}><th scope="row">{label}</th><td>{format(result.results[near])}</td><td>{format(result.results[opposing])}</td></tr>)}
-          </tbody></table>
-        </> : <div className="calculator-empty"><h3>{runtime === "error" ? "Reload to restart the engine" : runtime === "loading" ? "Preparing local calculations" : "Review the active inputs"}</h3><p>{runtime === "loading" ? "The Python engine runs on your device. Initial loading needs an internet connection." : error || "Updated results appear here after the inputs are accepted. Old results are hidden when inputs change."}</p></div>}
+        <p className="calculator-help" role="status" id="guardrail-result-status">
+          {runtime === "error" ? "Reload to restart the engine." : runtime === "loading" ? "Preparing local calculations…"
+            : updating ? (displayed ? "Updating… Showing previous lengths." : "Calculating lengths…")
+            : calculationError ? "Review the active inputs." : "Lengths are current."}
+        </p>
+        <table className="guardrail-results" aria-describedby="guardrail-result-status"><caption>Calculated lengths in feet</caption><thead><tr><th scope="col">Length</th><th scope="col">Near side</th><th scope="col">Opposing</th></tr></thead><tbody>
+          {([
+            ["Runout, LR", "LR", "LR"], ["Minimum X", "X_min_near", "X_min_opp"],
+            ["Required rail, B / D", "B_required", "D_required"], ["Rounded rail, B / D", "B", "D", true],
+            ["Overall, A / C", "A", "C", true], ["Including gating", "A_plus_gating", "C_plus_gating"],
+          ] as const).map(([label, near, opposing, highlight]) => <tr key={label} className={highlight ? "guardrail-length-emphasis" : undefined}><th scope="row">{label}</th><td>{displayed ? format(displayed.results[near]) : "—"}</td><td>{displayed ? format(displayed.results[opposing]) : "—"}</td></tr>)}
+        </tbody></table>
+        {calculationError && <p className="guardrail-error" role="alert">{calculationError}</p>}
         <fieldset className="guardrail-pdf" disabled={busy}><legend>Calculation PDF</legend>
           {select("pdf_style", "Package content", [["1", "Summary calculation sheet"], ["2", "Detailed calculations"], ["3", "Complete calculation package"]])}
           <label className="guardrail-checkbox"><input type="checkbox" checked={values.include_appendices === "yes"} onChange={event => update("include_appendices", event.target.checked ? "yes" : "no")} /><span>Append MDOT reference documents<small>Roadway manual + {divided ? "GR-4" : "GR-4a"}, selected for this facility. {clearzone && threeR && "For 3R, obtain the Table 12-2-B source page separately."}</small></span></label>
