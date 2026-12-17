@@ -18,6 +18,7 @@ export type DesktopUpdate = {
 export type DesktopHost = {
   access: "free";
   platform: string;
+  printPreview(): Promise<void>;
   saveFile(name: string, data: Uint8Array, saveAs?: boolean, openAfterSave?: boolean): Promise<"saved" | "cancelled">;
   onMenu(callback: (action: "new" | "open" | "save" | "save-as" | "updates") => void): () => void;
   onProject(callback: (project: DesktopProject) => void): () => void;

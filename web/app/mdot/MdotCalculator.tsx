@@ -455,6 +455,19 @@ export default function MdotCalculator({ tool, workspace, desktop }: Props) {
     change({ [config.key]: rows.filter((_, i) => i !== selected) });
     select(Math.max(0, selected - 1));
   }
+  async function printReport() {
+    if (!canExport) return;
+    if (!desktop) {
+      window.print();
+      return;
+    }
+    setNotice("");
+    try {
+      await desktop.printPreview();
+    } catch {
+      setNotice("Could not open the print preview. Try again.");
+    }
+  }
   async function excel() {
     if (!canExport || !schedule || !totals) return;
     workspace.onBusy(true);
@@ -609,7 +622,7 @@ export default function MdotCalculator({ tool, workspace, desktop }: Props) {
                 }[tool]}
           </p>
           <div className="mdot-actions">
-            <button disabled={!canExport} onClick={() => window.print()}>
+            <button disabled={!canExport} onClick={printReport}>
               Print / Save PDF
             </button>
             {(tool === "junction" || tool === "excavation") && (
