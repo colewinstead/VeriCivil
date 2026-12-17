@@ -87,6 +87,36 @@ async function start() {
     if (!chosen.canceled && chosen.filePaths[0]) await openFile(chosen.filePaths[0]);
   };
   handle('desktop:open', openDialog);
+  let printPreview;
+  handle('desktop:print-preview', async () => {
+    if (printPreview) { printPreview.focus(); return; }
+    const previewSession = session.fromPartition('print-preview');
+    const previewUrl = 'vericivil://print-preview/calculation-report.pdf';
+    const preview = new BrowserWindow({
+      parent: window, modal: true, show: false, width: 1000, height: 850,
+      title: 'Print preview',
+      webPreferences: { session: previewSession, plugins: true, sandbox: true },
+    });
+    printPreview = preview;
+    preview.removeMenu();
+    preview.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    preview.webContents.on('will-navigate', event => event.preventDefault());
+    preview.once('closed', () => { printPreview = null; });
+    try {
+      const pdf = await window.webContents.printToPDF({ preferCSSPageSize: true });
+      if (preview.isDestroyed()) return;
+      previewSession.protocol.handle('vericivil', request => request.url === previewUrl
+        ? new Response(pdf, { headers: { 'Content-Type': 'application/pdf' } })
+        : new Response(null, { status: 404 }));
+      preview.once('closed', () => previewSession.protocol.unhandle('vericivil'));
+      await preview.loadURL(previewUrl);
+      if (!preview.isDestroyed()) preview.show();
+    } catch (error) {
+      if (preview.isDestroyed()) return;
+      preview.destroy();
+      throw error;
+    }
+  });
   handle('desktop:save', async payload => {
     const file = savePayload(payload);
     const isProject = ['json', 'vericivil'].includes(file.extension);

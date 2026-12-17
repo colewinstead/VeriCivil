@@ -1,8 +1,9 @@
 const assert = require('node:assert/strict');
+const { once } = require('node:events');
 const { mkdtemp, readFile } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
-const { app, dialog } = require('electron');
+const { app, BrowserWindow, dialog } = require('electron');
 const { getEdition } = require('../edition.cjs');
 
 const edition = getEdition();
@@ -33,6 +34,25 @@ async function run() {
   await click('Home');
   await click('SS-2A');
   await wait("document.querySelector('.roadway-calculator:not([hidden]) h1')");
+  assert.doesNotMatch(await js("document.querySelector('.roadway-workspace-toolbar').textContent"), /Unsaved changes/);
+  await wait("[...document.querySelectorAll('.mdot-actions button')].some(button => button.textContent.trim() === 'Print / Save PDF' && !button.disabled)");
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await click('Print / Save PDF');
+    let preview;
+    for (let check = 0; check < 100 && !preview; check++) {
+      preview = BrowserWindow.getAllWindows().find(candidate =>
+        candidate.getParentWindow() === window && candidate.isVisible() &&
+        candidate.webContents.mainFrame.frames.some(frame => frame.url.startsWith('chrome-extension://')));
+      if (!preview) await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert.ok(preview, `Print preview did not open.\n${await js("document.body.innerText")}`);
+    const response = await preview.webContents.session.fetch(preview.webContents.getURL());
+    assert.equal(response.headers.get('content-type'), 'application/pdf');
+    assert.equal(Buffer.from(await response.arrayBuffer()).subarray(0, 5).toString(), '%PDF-');
+    const closed = once(preview, 'closed');
+    preview.close();
+    await closed;
+  }
   assert.doesNotMatch(await js("document.querySelector('.roadway-workspace-toolbar').textContent"), /Unsaved changes/);
   await click('Home');
   await click('Edit project information');

@@ -8,6 +8,7 @@ function subscribe(channel, callback) {
 contextBridge.exposeInMainWorld('vericivilDesktop', {
   access: 'free',
   platform: process.platform,
+  printPreview: () => ipcRenderer.invoke('desktop:print-preview'),
   saveFile: (name, data, saveAs = false, openAfterSave = false) => ipcRenderer.invoke('desktop:save', { name, data, saveAs, openAfterSave }),
   onMenu: callback => subscribe('desktop:menu', callback),
   onProject: callback => subscribe('desktop:project', callback),
