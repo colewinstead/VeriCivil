@@ -62,6 +62,8 @@ async function run() {
     assert.doesNotMatch(await js("document.body.innerText"), /VeriCivil/);
     assert.deepEqual(await js("[...document.querySelectorAll('a[href]')].map(link => link.href).filter(url => /vericivil\.com/i.test(url))"), []);
   }
+  const { default: checkCalculatorEditing } = await import('../../web/tests/calculator-editing.mjs');
+  await checkCalculatorEditing(js);
   console.log(`${edition.productName} hidden workspace smoke passed.`);
 }
 

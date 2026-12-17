@@ -17,7 +17,6 @@ type SegmentInput = {
 };
 
 type SegmentResult = {
-  name: string;
   length_ft: number;
   pavement_width_ft: number;
   shoulder_width_ft: number;
@@ -127,7 +126,8 @@ export default function CrushedStoneBaseCalculator({ desktop = false, workspace 
   const [visitedFields, setVisitedFields] = useState<Set<string>>(() => new Set());
   const [runtime, setRuntime] = useState<RuntimeState>("loading");
   const [runtimeMessage, setRuntimeMessage] = useState("Loading private calculation engine…");
-  const [result, setResult] = useState<CalculationResult | null>(null);
+  const [answer, setAnswer] = useState<{ signature: string; result: CalculationResult }>();
+  const result = answer?.result;
   const [serviceError, setServiceError] = useState("");
   const nextSegmentId = useRef(1 + Math.max(...segments.map(row => row.id)));
   const workerRef = useRef<Worker | null>(null);
@@ -137,7 +137,18 @@ export default function CrushedStoneBaseCalculator({ desktop = false, workspace 
   const lastTrackedFailure = useRef("");
   const errors = useMemo(() => validate(segments, density, waste), [segments, density, waste]);
   const isValid = Object.keys(errors).length === 0;
-  const calculationSignature = useMemo(() => JSON.stringify([segments, density, waste]), [density, segments, waste]);
+  const calculationSignature = JSON.stringify({
+    segments: segments.map(segment => ({
+      length_ft: Number(segment.length_ft),
+      pavement_width_ft: Number(segment.pavement_width_ft),
+      shoulder_width_ft: Number(segment.shoulder_width_ft),
+      shoulder_slope_percent: Number(segment.shoulder_slope_percent),
+      side_slope_h_to_v: Number(segment.side_slope_h_to_v),
+      thickness_in: Number(segment.thickness_in),
+    })),
+    tons_per_cubic_yard: Number(density),
+    waste_percent: Number(waste),
+  });
 
   useEffect(() => { if (!desktop) trackCalculatorEvent("crushed_stone_base", "calculator_opened"); }, [desktop]);
   useEffect(() => {
@@ -178,24 +189,11 @@ export default function CrushedStoneBaseCalculator({ desktop = false, workspace 
   const calculate = useCallback(() => {
     if (!workerRef.current || runtime !== "ready") return Promise.reject(new Error("Calculation engine is not ready."));
     const id = requestId.current++;
-    const payload = {
-      segments: segments.map(({ name, length_ft, pavement_width_ft, shoulder_width_ft, shoulder_slope_percent, side_slope_h_to_v, thickness_in }) => ({
-        name,
-        length_ft: Number(length_ft),
-        pavement_width_ft: Number(pavement_width_ft),
-        shoulder_width_ft: Number(shoulder_width_ft),
-        shoulder_slope_percent: Number(shoulder_slope_percent),
-        side_slope_h_to_v: Number(side_slope_h_to_v),
-        thickness_in: Number(thickness_in),
-      })),
-      tons_per_cubic_yard: Number(density),
-      waste_percent: Number(waste),
-    };
     return new Promise<CalculationResult>((resolve, reject) => {
       pending.current.set(id, { resolve, reject });
-      workerRef.current!.postMessage({ id, calculator: "crushed_stone_base", operation: "calculate", payload });
+      workerRef.current!.postMessage({ id, calculator: "crushed_stone_base", operation: "calculate", payload: JSON.parse(calculationSignature) });
     });
-  }, [density, runtime, segments, waste]);
+  }, [calculationSignature, runtime]);
 
   useEffect(() => {
     if (!isValid || runtime !== "ready") {
@@ -207,7 +205,7 @@ export default function CrushedStoneBaseCalculator({ desktop = false, workspace 
       calculate()
         .then((next) => {
           if (!active) return;
-          setResult(next);
+          setAnswer({ signature: calculationSignature, result: next });
           if (!desktop && lastTrackedCalculation.current !== calculationSignature) {
             lastTrackedCalculation.current = calculationSignature;
             trackCalculatorEvent("crushed_stone_base", "calculation_completed");
@@ -215,7 +213,7 @@ export default function CrushedStoneBaseCalculator({ desktop = false, workspace 
         })
         .catch((reason) => {
           if (!active) return;
-          setResult(null);
+          setAnswer(undefined);
           setServiceError(reason instanceof Error ? reason.message : "Calculation failed.");
           if (!desktop && lastTrackedFailure.current !== calculationSignature) {
             lastTrackedFailure.current = calculationSignature;
@@ -306,6 +304,10 @@ export default function CrushedStoneBaseCalculator({ desktop = false, workspace 
             <h2 id="quantity-results">Quantity review</h2>
             <small>US customary</small>
           </div>
+          <p className="calculator-help" role="status">
+            {isValid && result && (answer.signature === calculationSignature
+              ? "Quantities are current." : "Updating… Showing previous quantities.")}
+          </p>
           <div aria-live="polite">
             {serviceError && <div className="stone-error" role="alert">{serviceError}</div>}
             {!isValid || !result ? (
@@ -319,7 +321,7 @@ export default function CrushedStoneBaseCalculator({ desktop = false, workspace 
                   <div><dt>Base quantity before waste</dt><dd>{format(result.totals.base_tons)} <span>tons</span></dd></div>
                   <div><dt>Waste allowance ({format(result.assumptions.waste_percent)}%)</dt><dd>{format(result.totals.waste_tons)} <span>tons</span></dd></div>
                 </dl>
-                <div className="stone-breakdown"><h3>Segment breakdown</h3>{result.segments.map((segment, index) => <article key={index}><div><strong>{segment.name || `Segment ${index + 1}`}</strong><span>{format(segment.length_ft)} ft long · {format(segment.pavement_width_ft)} ft pavement · 2 × {format(segment.shoulder_width_ft)} ft shoulders</span><span>Triangle each side: {format(segment.keyout_run_per_side_ft)} ft run · {format(segment.triangle_area_per_side_sq_ft)} SF</span><span className="stone-keyout-value"><b>Equivalent keyout width</b>{format(segment.equivalent_width_per_side_ft)} ft per side · {format(segment.equivalent_width_both_sides_ft)} ft total for both sides</span><span>Effective base width: {format(segment.effective_base_width_ft)} ft</span></div><div><strong>{format(segment.base_tons)} tons</strong><span>{format(segment.cubic_yards)} CY</span></div></article>)}</div>
+                <div className="stone-breakdown"><h3>Segment breakdown</h3>{result.segments.map((segment, index) => <article key={index}><div><strong>{segments[index]?.name?.trim() || `Segment ${index + 1}`}</strong><span>{format(segment.length_ft)} ft long · {format(segment.pavement_width_ft)} ft pavement · 2 × {format(segment.shoulder_width_ft)} ft shoulders</span><span>Triangle each side: {format(segment.keyout_run_per_side_ft)} ft run · {format(segment.triangle_area_per_side_sq_ft)} SF</span><span className="stone-keyout-value"><b>Equivalent keyout width</b>{format(segment.equivalent_width_per_side_ft)} ft per side · {format(segment.equivalent_width_both_sides_ft)} ft total for both sides</span><span>Effective base width: {format(segment.effective_base_width_ft)} ft</span></div><div><strong>{format(segment.base_tons)} tons</strong><span>{format(segment.cubic_yards)} CY</span></div></article>)}</div>
                 <p className="calculator-help">Engine v{result.engine_version} · {format(result.assumptions.tons_per_cubic_yard)} tons/CY · {result.assumptions.thickness_basis}</p>
               </>
             )}
