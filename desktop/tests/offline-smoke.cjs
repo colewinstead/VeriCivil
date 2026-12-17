@@ -596,11 +596,12 @@ original.start().then(async (window) => {
     await window.webContents.executeJavaScript(`Array.from(document.querySelectorAll('.calculator-home button')).find(button => button.querySelector('strong').textContent === ${JSON.stringify(label)}).click()`);
   };
   await selectCalculator('Guardrail');
+  const guardrailReady = "!!document.querySelector('.guardrail-pdf button.primary:enabled')";
   for (let attempt = 0; attempt < 600; attempt++) {
-    if (await window.webContents.executeJavaScript("!!document.querySelector('.guardrail-results')")) break;
+    if (await js(guardrailReady)) break;
     await new Promise(resolve => setTimeout(resolve, 50));
   }
-  assert.equal(await window.webContents.executeJavaScript("!!document.querySelector('.guardrail-results')"), true);
+  assert.equal(await js(guardrailReady), true, "Guardrail results are ready for export");
   const guardrailReview = await window.webContents.executeJavaScript(`(() => {
     const review = document.querySelector('.guardrail-results');
     return {
@@ -686,8 +687,7 @@ original.start().then(async (window) => {
         })()`);
       }
     }
-    await waitForMdot('tfoot');
-    assert.equal(await js(`document.querySelector('${visible} .calculator-review .mdot-actions button').disabled`), false);
+    await waitForMdot('.calculator-review .mdot-actions button:first-child:enabled');
     if (tool === 'Junction Boxes' || tool === 'Structure Excavation') {
       const destination = path.join(process.env.VERICIVIL_TEST_PROFILE, tool + '.xlsx');
       let extension;
@@ -697,7 +697,7 @@ original.start().then(async (window) => {
           return { canceled: false, filePath: destination };
         };
         await js(`document.querySelector('${visible} .calculator-review .mdot-actions button:last-child').click()`);
-        await waitForMdot('.calculator-review [role="status"]');
+        await waitForMdot('.calculator-review > [role="status"]:last-child');
         assert.equal(extension, 'xlsx');
         assert.equal((await readFile(destination)).subarray(0,2).toString(), 'PK');
       } finally {
