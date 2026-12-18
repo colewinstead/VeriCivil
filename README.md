@@ -119,7 +119,7 @@ This keeps the bundled Python runtime in place. For changes to the Python engine
 | Profile | Implemented scope and review boundary |
 | --- | --- |
 | **MDOT** — `mdot-rdsd-2026-04-22` | Versioned Mississippi criteria, shared piecewise-linear lane transitions, and explicit eligible reverse-curve coordination. See the [MDOT transition model](docs/MDOT_TRANSITION_MODEL.md). |
-| **TDOT** — `tdot-rd11-2026-04-30` | RD11-LR-1 desirable 4% urban and RD11-LR-2 desirable 8% rural tables, with RD11-SE-1 transition equations for undivided-roadway lane events. Supporting typical-section references do not automatically model divided-roadway geometry. |
+| **TDOT** — `tdot-rd18-2026-10-30` | RD18-LR-1 desirable 4% urban and RD18-LR-2 desirable 8% rural tables, with RD18-SE-1 transition equations for undivided-roadway lane events. See the [TDOT RD18 source record](docs/TDOT_RD18.md) for scope and drawing revisions. |
 | **AASHTO 2018** — `aashto-green-book-2018-2019-10` | Limited table-based profile with recorded sources, fixed-pivot sections, ramps, established clothoids, and divided-roadway Case II. Continuous Method 5 equations and new alignment construction are excluded. Embedded-data redistribution clearance remains unresolved. Read the [scope, source, and acceptance record](docs/AASHTO_2018.md) before use. |
 
 The **Cross Section** view shows recorded lane geometry and fixed pivots for supported AASHTO sections. MDOT/TDOT use labeled slope schematics where physical layouts are unspecified. See the [cross-section guide and roadway support audit](docs/CROSS_SECTION_VIEW.md).

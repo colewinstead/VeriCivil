@@ -5,7 +5,7 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any
 
-from tdot_criteria import TDOT_PROFILE_ID
+from tdot_criteria import RD18_REVISION, TDOT_PROFILE_ID
 from aashto_criteria import PROFILE_ID as AASHTO_PROFILE_ID
 
 
@@ -19,7 +19,7 @@ MDOT_CIRCULAR_PLACEMENT = {
 TDOT_CIRCULAR_PLACEMENT = {
     "basis": "runoff_runout",
     "tangent_percent": 50,
-    "source": "TDOT standard drawings RD11-SE-2 and RD11-SE-2A",
+    "source": "TDOT standard drawings RD18-SE-2 and RD18-SE-2A",
 }
 
 _MDOT_CRITERIA_METADATA = {
@@ -86,39 +86,16 @@ _MDOT_CRITERIA_METADATA = {
 }
 
 
-_TDOT_STANDARD_ROOT = (
-    "https://www.tn.gov/content/dam/tn/tdot/engineering-production-support/documents/"
-    "standard-drawings/roadway-standard-drawings/current/roadway-design-standards/"
+_TDOT_DRAWING_LIBRARY = (
+    "https://www.tn.gov/tdot/state-engineering-technical-training/production-support/"
+    "standard-drawings-library/standard-roadway-drawings/roadway-design-standards.html"
 )
-
-_TDOT_TYPICAL_SECTION_SHEETS = [
-    "RD11-TS-1",
-    "RD11-TS-1A",
-    "RD11-TS-2",
-    "RD11-TS-2A",
-    "RD11-TS-2B",
-    "RD11-TS-3",
-    "RD11-TS-3A",
-    "RD11-TS-3B",
-    "RD11-TS-3C",
-    "RD11-TS-4",
-    "RD11-TS-5",
-    "RD11-TS-5B",
-    "RD11-TS-5W",
-    "RD11-TS-6",
-    "RD11-TS-6A",
-    "RD11-TS-6B",
-    "RD11-TS-6C",
-    "RD11-TS-7",
-    "RD11-TS-7A",
-    "RD11-TS-7B",
-]
 
 _TDOT_CRITERIA_METADATA = {
     "profile_id": TDOT_PROFILE_ID,
     "circular_placement": TDOT_CIRCULAR_PLACEMENT,
-    "profile_name": "TDOT RD11 superelevation criteria",
-    "revision": "Roadway Design Guidelines revised 2026-04-30 / RD11 drawings issue 2019-01-01",
+    "profile_name": "TDOT RD18 superelevation criteria",
+    "revision": f"RD18-SE issued 2026-07-31 / RD18-LR revised {RD18_REVISION}",
     "source_status": (
         "ISSUED TDOT SOURCES RECORDED; RESPONSIBLE PROJECT PE MUST VERIFY APPLICABILITY, INPUTS, "
         "RESULTS, AND CURRENT REQUIREMENTS"
@@ -126,74 +103,40 @@ _TDOT_CRITERIA_METADATA = {
     "governing_authority": "Tennessee Department of Transportation",
     "source_documents": [
         {
-            "title": "TDOT Roadway Design Standards library",
-            "library_revision": "2026-04-30",
-            "applicable_anchors": ["RD11TYP05", "RD11SLP06"],
-            "url": (
-                "https://www.tn.gov/tdot/state-engineering-technical-training/production-support/"
-                "standard-drawings-library/standard-roadway-drawings/roadway-design-standards.html"
-            ),
-        },
-        {
-            "title": "Roadway Design Guidelines, Chapter 2",
-            "revision": "2026-04-30",
-            "applicable_topic": "Urban 4% and rural 8% desirable maximum superelevation",
+            "title": "TDOT Instructional Bulletin 26-06",
+            "applicable_topic": "RD18 applicability and implementation",
             "url": (
                 "https://www.tn.gov/content/dam/tn/tdot/engineering-production-support/documents/"
-                "design-standards/design-guidelines---pdn/Chapter%202%20RDG%20-%20%20PDN.pdf"
+                "design-standards/instructional-bulletins/2026/IB%2026-06%20-%20Updated%209.14.pdf"
             ),
         },
         {
-            "title": "Superelevation Design Guide",
-            "file_revision": "2026-01-15",
-            "applicable_topic": "RD11-LR rate selection, transition length, and simple-curve placement",
-            "url": (
-                "https://www.tn.gov/content/dam/tn/tdot/engineering-production-support/documents/"
-                "design-standards/additional-resources/Superelevation%20Design%20Guide.pdf"
-            ),
+            "title": "RD18 superelevation transition drawings",
+            "issue_date": "2026-07-31",
+            "applicable_sheets": ["RD18-SE-1", "RD18-SE-2", "RD18-SE-2A", "RD18-SE-3", "RD18-SE-3A"],
+            "url": _TDOT_DRAWING_LIBRARY,
         },
         {
-            "title": "RD11 superelevation and runoff standard drawings",
-            "issue_date": "2019-01-01",
-            "applicable_sheets": [
-                "RD11-SE-1",
-                "RD11-SE-2",
-                "RD11-SE-2A",
-                "RD11-SE-3",
-                "RD11-SE-3A",
-                "RD11-LR-1",
-                "RD11-LR-2",
-            ],
-            "url": _TDOT_STANDARD_ROOT,
-        },
-        {
-            "title": "RD11 typical sections and design criteria catalog",
-            "scope": (
-                "Supporting roadway-classification, width, grade, sight-distance, and maximum-"
-                "superelevation checks; only superelevation fields are consumed by this calculator"
-            ),
-            "applicable_sheets": _TDOT_TYPICAL_SECTION_SHEETS,
-            "url": (
-                "https://www.tn.gov/tdot/state-engineering-technical-training/production-support/"
-                "standard-drawings-library/standard-roadway-drawings/roadway-design-standards.html#RD11TYP05"
-            ),
+            "title": "RD18 minimum runoff length drawings",
+            "revision": RD18_REVISION,
+            "applicable_sheets": ["RD18-LR-1", "RD18-LR-2"],
+            "url": _TDOT_DRAWING_LIBRARY,
         },
     ],
     "referenced_identifiers": [
-        "RD11-SE-1",
-        "RD11-SE-2",
-        "RD11-SE-2A",
-        "RD11-SE-3",
-        "RD11-SE-3A",
-        "RD11-LR-1",
-        "RD11-LR-2",
-        *_TDOT_TYPICAL_SECTION_SHEETS,
+        "RD18-SE-1",
+        "RD18-SE-2",
+        "RD18-SE-2A",
+        "RD18-SE-3",
+        "RD18-SE-3A",
+        "RD18-LR-1",
+        "RD18-LR-2",
     ],
     "active_table_policy": {
-        "urban": "RD11-LR-1, 4% desirable maximum",
-        "rural": "RD11-LR-2, 8% desirable maximum",
+        "urban": "RD18-LR-1, 4% desirable maximum",
+        "rural": "RD18-LR-2, 8% desirable maximum",
         "allowable_6_percent": (
-            "Recorded as a supporting typical-section criterion; never selected automatically"
+            "Published as an urban allowable maximum; never selected automatically"
         ),
     },
     "implementation_modules": ["tdot_criteria.py", "Super.py"],
@@ -262,14 +205,14 @@ def applicable_standard_drawings(results: dict[str, Any]) -> list[str]:
         speed = 0.0
 
     if profile_id == TDOT_PROFILE_ID:
-        if results.get("transition_method") == "tdot_rd18_spiral":
-            rate = "RD18-LR-1" if area.startswith("urban") else "RD18-LR-2"
-            return [f"TDOT STD. DWG {sheet}" for sheet in (rate, "RD18-SE-1", "RD18-SE-2", "RD18-SE-2A")]
-        rate_drawing = "RD11-LR-1" if area.startswith("urban") else "RD11-LR-2"
-        transition_drawings = ["RD11-SE-3", "RD11-SE-3A"] if (
-            facility.startswith("divided") or "edge" in facility
-        ) else ["RD11-SE-2", "RD11-SE-2A"]
-        return [f"TDOT STD. DWG {drawing}" for drawing in [rate_drawing, "RD11-SE-1", *transition_drawings]]
+        rate_drawing = "RD18-LR-1" if area.startswith("urban") else "RD18-LR-2"
+        if facility.startswith("divided") or "edge" in facility:
+            transition_drawings = ["RD18-SE-3", "RD18-SE-3A"]
+        elif results.get("lanes_used") in {4, 6}:
+            transition_drawings = []
+        else:
+            transition_drawings = ["RD18-SE-2", "RD18-SE-2A"]
+        return [f"TDOT STD. DWG {drawing}" for drawing in [rate_drawing, "RD18-SE-1", *transition_drawings]]
     if profile_id == AASHTO_PROFILE_ID:
         return []
 
@@ -394,8 +337,8 @@ def _tdot_calculation_sources(
     normal_crown_only: bool,
 ) -> list[dict[str, str]]:
     inputs = results.get("inputs", {}) or {}
-    rate_drawing = "RD11-LR-1 (4% desirable)" if area.startswith("urban") else "RD11-LR-2 (8% desirable)"
-    sources = [_source("Criteria profile", "TDOT Roadway Design Guidelines, Chapter 2")]
+    rate_drawing = "RD18-LR-1 (4% desirable)" if area.startswith("urban") else "RD18-LR-2 (8% desirable)"
+    sources = [_source("Criteria profile", "TDOT Instructional Bulletin 26-06")]
     if overrides.get("superelevation_rate") or inputs.get("e_manual") is not None:
         sources.append(_source("Superelevation rate", "USER OVERRIDE: superelevation rate", "user_override"))
     else:
@@ -408,23 +351,22 @@ def _tdot_calculation_sources(
     else:
         sources.extend(
             [
-                _source("Relative gradient", "TDOT STD. DWG RD11-SE-1, Table 1"),
-                _source("Lane adjustment", "TDOT STD. DWG RD11-SE-1, Table 2"),
-                _source("Runoff length", "TDOT STD. DWG RD11-SE-1 runoff equation", "formula"),
+                _source("Relative gradient", "USER OVERRIDE: relative gradient", "user_override")
+                if overrides.get("relative_gradient")
+                else _source("Relative gradient", "TDOT STD. DWG RD18-SE-1, Table 1"),
+                _source("Lane adjustment", "TDOT STD. DWG RD18-SE-1, Table 2"),
+                _source("Runoff length", "TDOT STD. DWG RD18-SE-1 runoff equation", "formula"),
             ]
         )
     if overrides.get("tangent_runout") or inputs.get("Lt_manual") is not None:
         sources.append(_source("Tangent runout", "USER OVERRIDE: tangent runout", "user_override"))
     else:
-        sources.append(_source("Tangent runout", "TDOT STD. DWG RD11-SE-1, LT = LR(NC/e)", "formula"))
-    placement = "RD11-SE-3/3A" if (facility.startswith("divided") or "edge" in facility) else "RD11-SE-2/2A"
-    sources.append(_source("Transition placement", f"TDOT STD. DWG {placement}"))
-    sources.append(
-        _source(
-            "Supporting criteria",
-            "TDOT RD11-TS typical-section catalog recorded; no roadway-class sheet selected",
-        )
-    )
+        sources.append(_source("Tangent runout", "TDOT STD. DWG RD18-SE-1, LT = LR(NC/e)", "formula"))
+    placement = "RD18-SE-3/3A" if (facility.startswith("divided") or "edge" in facility) else "RD18-SE-2/2A"
+    if results.get("lanes_used") in {4, 6} and placement == "RD18-SE-2/2A":
+        sources.append(_source("Transition placement", "50% of total transition; schematic, verify against project plans"))
+    else:
+        sources.append(_source("Transition placement", f"TDOT STD. DWG {placement}"))
     return sources
 
 

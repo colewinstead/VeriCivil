@@ -39,7 +39,7 @@ class CompoundTransitionTests(unittest.TestCase):
         return curves
 
     def test_80_foot_transition_uses_existing_bank_and_selected_placement(self):
-        for profile in ("mdot-rdsd-2026-04-22", "tdot-rd11-2026-04-30", "aashto-green-book-2018-2019-10"):
+        for profile in ("mdot-rdsd-2026-04-22", "tdot-rd18-2026-10-30", "aashto-green-book-2018-2019-10"):
             for direction in ("left", "right"):
                 for rates in ((0.03, 0.05), (0.05, 0.03)):
                     for placement in (0, 50, 70, 100):
@@ -65,7 +65,7 @@ class CompoundTransitionTests(unittest.TestCase):
                             aashto_superelevation.validate_export_curves(curves)
 
     def test_default_placement_and_equal_bank_and_chain(self):
-        for profile, before in (("mdot-rdsd-2026-04-22", 0.7), ("tdot-rd11-2026-04-30", 0.25), ("aashto-green-book-2018-2019-10", 0.7)):
+        for profile, before in (("mdot-rdsd-2026-04-22", 0.7), ("tdot-rd18-2026-10-30", 0.25), ("aashto-green-book-2018-2019-10", 0.7)):
             curves = super_batch.coordinate_compound_curve_transitions(self.curves(profile=profile))
             self.assertAlmostEqual(curves[0]["results"]["compound_curve_transitions"]["exit"]["before_fraction"], before)
         curves = super_batch.coordinate_compound_curve_transitions(self.curves((0.03, 0.05, 0.03, 0.03)))
@@ -88,7 +88,7 @@ class CompoundTransitionTests(unittest.TestCase):
             super_batch.coordinate_compound_curve_transitions(curves)
 
     def test_different_speeds_with_same_section_are_allowed(self):
-        for profile in ("mdot-rdsd-2026-04-22", "tdot-rd11-2026-04-30", "aashto-green-book-2018-2019-10"):
+        for profile in ("mdot-rdsd-2026-04-22", "tdot-rd18-2026-10-30", "aashto-green-book-2018-2019-10"):
             with self.subTest(profile=profile):
                 curves = self.curves(profile=profile)
                 curves[1] = self.curves(profile=profile, speed="40")[1]

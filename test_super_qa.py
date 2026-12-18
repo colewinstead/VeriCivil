@@ -105,7 +105,7 @@ class ReverseSpacingTests(unittest.TestCase):
 
     def test_tdot_overlap_is_review_only_and_mdot_link_resolves_runout_overlap(self):
         xml = self.source(100)
-        tdot = self.shared(criteria_profile="tdot-rd11-2026-04-30", facility="undivided")
+        tdot = self.shared(criteria_profile="tdot-rd18-2026-10-30", facility="undivided")
         curves = super_service.build_all_landxml_curves(xml, "spacing.xml", tdot)
         self.assertFalse(self.candidates(super_service.corridor_qa(xml, "spacing.xml", curves))[0]["link_eligible"])
         xml = self.source(160)

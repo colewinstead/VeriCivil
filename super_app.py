@@ -946,7 +946,7 @@ ROADWAY
 
 Governing standard: Select the versioned MDOT or TDOT criteria profile before calculating.
 Facility / roadway layout: MDOT uses centerline or outside edge. The active TDOT lane-event model is undivided; divided-roadway drawings are recorded but blocked pending a carriageway-specific lane/pivot model.
-Area type: Rural, urban, or local. TDOT supports its rural and urban RD11-LR tables; MDOT local uses centerline rotation.
+Area type: Rural, urban, or local. TDOT supports its rural and urban RD18-LR tables; MDOT local uses centerline rotation.
 Lane width (ft): Width of one rotated lane. Default is 12 ft.
 Lanes rotated: Number of lanes included in the rotation. Default is 2.
 

@@ -1,9 +1,6 @@
-"""Versioned TDOT RD11 superelevation criteria and table lookups.
+"""TDOT RD18 superelevation criteria from the desirable urban and rural tables.
 
-The numeric radius tables below are transcribed from TDOT standard drawings
-RD11-LR-1 and RD11-LR-2 (issue date 2019-01-01).  The active profile uses
-the desirable 4 percent urban and 8 percent rural tables identified by the
-current TDOT Roadway Design Guidelines, Chapter 2 (revision 2026-04-30).
+RD18-LR-1 and RD18-LR-2 were revised October 30, 2026.
 """
 
 from __future__ import annotations
@@ -11,24 +8,25 @@ from __future__ import annotations
 from math import floor, isclose
 
 
-TDOT_PROFILE_ID = "tdot-rd11-2026-04-30"
+RD18_REVISION = "2026-10-30"
+TDOT_PROFILE_ID = f"tdot-rd18-{RD18_REVISION}"
 
-# RD11-SE-1, Table 1. Values are decimal relative gradients.
+# RD18-SE-1, Table 1. Values are decimal relative gradients.
 RELATIVE_GRADIENTS = {
-    20: 0.0074,
-    25: 0.0070,
+    20: 0.0080,
+    25: 0.0073,
     30: 0.0066,
     35: 0.0062,
     40: 0.0058,
     45: 0.0054,
     50: 0.0050,
-    55: 0.0047,
-    60: 0.0045,
-    65: 0.0043,
-    70: 0.0040,
+    55: 0.0050,
+    60: 0.0050,
+    65: 0.0050,
+    70: 0.0050,
 }
 
-# RD11-SE-1, Table 2. The drawing expresses roadway lanes as the equivalent
+# RD18-SE-1, Table 2. The drawing expresses roadway lanes as the equivalent
 # number of lanes rotated (n1) and a lane adjustment factor (b).
 LANE_FACTORS = {
     2: (1.0, 1.00),
@@ -96,8 +94,8 @@ RURAL_EMAX_8_ROWS = (
 
 def _table(area_type: str):
     if str(area_type).strip().lower().startswith("urban"):
-        return URBAN_SPEEDS, URBAN_EMAX_4_ROWS, "TDOT STD. DWG RD11-LR-1 (4% desirable)"
-    return RURAL_SPEEDS, RURAL_EMAX_8_ROWS, "TDOT STD. DWG RD11-LR-2 (8% desirable)"
+        return URBAN_SPEEDS, URBAN_EMAX_4_ROWS, "TDOT STD. DWG RD18-LR-1 (4% desirable)"
+    return RURAL_SPEEDS, RURAL_EMAX_8_ROWS, "TDOT STD. DWG RD18-LR-2 (8% desirable)"
 
 
 def validate_speed(speed_mph: float, area_type: str) -> int:
@@ -170,26 +168,10 @@ def relative_gradient(speed_mph: float) -> float:
     return RELATIVE_GRADIENTS[speed]
 
 
-RD18_REVISION = "2026-10-30"
-RD18_DRAWINGS = "https://www.tn.gov/tdot/state-engineering-technical-training/production-support/standard-drawings-library/standard-roadway-drawings/roadway-design-standards.html"
-RD18_GRADIENTS = dict(zip(RURAL_SPEEDS, (0.0080, 0.0073, 0.0066, 0.0062, 0.0058, 0.0054,
-                                        0.0050, 0.0050, 0.0050, 0.0050, 0.0050)))
-
-
-def rd18_spiral_criteria(speed: float, radius: float, area: str) -> tuple[dict, float]:
-    # The 2026 RD18-LR desirable tables retain the RD11 radius/rate thresholds.
-    # Their runoff lengths use the revised RD18-SE-1 relative gradients.
-    lookup = lookup_superelevation(speed, radius, area)
-    if lookup.get("below_minimum_radius"):
-        raise ValueError(f"Radius is below the TDOT RD18 minimum of {lookup['minimum_radius']:g} ft.")
-    lookup["source"] = lookup["source"].replace("RD11", "RD18")
-    return lookup, RD18_GRADIENTS[validate_speed(speed, area)]
-
-
 def lane_factors(total_lanes: float) -> tuple[float, float, int]:
     rounded = int(round(total_lanes))
     if not isclose(total_lanes, rounded, abs_tol=1e-9) or rounded not in LANE_FACTORS:
-        raise ValueError("TDOT RD11 runoff tables support a whole roadway lane count from 2 through 6.")
+        raise ValueError("TDOT RD18 runoff tables support a whole roadway lane count from 2 through 6.")
     n1, adjustment = LANE_FACTORS[rounded]
     return n1, adjustment, rounded
 

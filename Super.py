@@ -1356,7 +1356,7 @@ def _calculate_tdot_superelevation(
     alignment_station_range: tuple[float, float] | None,
     *, lengths_only: bool = False, spiral_options: dict | None = None,
 ) -> dict:
-    """Calculate the TDOT RD11 table profile without changing MDOT behavior."""
+    """Calculate the TDOT RD18 table profile."""
     speed_mph = parse_required(speed_input, "Design speed")
     radius_ft = parse_required(radius_input, "Curve radius")
     lane_width_ft = parse_optional(lane_width_input, 12.0) or 12.0
@@ -1369,19 +1369,19 @@ def _calculate_tdot_superelevation(
         raise ValueError("Curve radius, lane width, and normal crown must be positive.")
     if str(friction_input or "").strip():
         raise ValueError(
-            "The TDOT RD11 profile selects e from RD11-LR tables and does not consume a side-friction "
+            "The TDOT RD18 profile selects e from RD18-LR tables and does not consume a side-friction "
             "override. Use the manual e field for an engineer-approved exception."
         )
 
     area = (area_type or "rural").strip().lower() or "rural"
     if not (area.startswith("rural") or area.startswith("urban")):
-        raise ValueError("The TDOT RD11 profile supports rural or urban highway tables; select one.")
+        raise ValueError("The TDOT RD18 profile supports rural or urban highway tables; select one.")
     facility_text = str(facility).strip().lower()
     layout = "divided" if (facility_text.startswith("divided") or "edge" in facility_text) else "undivided"
     if layout == "divided":
         raise ValueError(
             "TDOT divided-roadway lane events require a carriageway-specific lane/pivot model. "
-            "RD11-SE-3/3A are recorded as supporting sources, but this release intentionally blocks "
+            "RD18-SE-3/3A are recorded as supporting sources, but this release intentionally blocks "
             "divided output rather than applying the undivided lane geometry."
         )
     if spiral_options is not None:
@@ -1393,20 +1393,17 @@ def _calculate_tdot_superelevation(
             raise ValueError("TDOT RD18 spiral calculations use published rates and transition lengths.")
         if spiral_options.get("linear_unit") not in (None, "", "foot", "Foot", "USSurveyFoot", "internationalFoot"):
             raise ValueError("TDOT RD18 spiral calculations require foot-based stationing.")
-        lookup, rd18_gradient = tdot_criteria.rd18_spiral_criteria(speed_mph, radius_ft, area)
-    else:
-        lookup = tdot_criteria.lookup_superelevation(speed_mph, radius_ft, area)
+    lookup = tdot_criteria.lookup_superelevation(speed_mph, radius_ft, area)
+    if spiral_options is not None and lookup.get("below_minimum_radius"):
+        raise ValueError(f"Radius is below the TDOT RD18 minimum of {lookup['minimum_radius']:g} ft.")
     n1, bw, lanes_used = tdot_criteria.lane_factors(lanes_rotated)
 
-    if spiral_options is not None:
-        relative_gradient = rd18_gradient
-        rel_grad_note = "Using TDOT STD. DWG RD18-SE-1 maximum relative gradient."
-    elif str(rel_grad_input or "").strip():
+    if str(rel_grad_input or "").strip():
         relative_gradient, rel_grad_note = parse_relative_gradient(rel_grad_input, speed_mph)
         rel_grad_note = rel_grad_note or "Using user-entered relative gradient."
     else:
         relative_gradient = tdot_criteria.relative_gradient(speed_mph)
-        rel_grad_note = "Using TDOT STD. DWG RD11-SE-1, Table 1."
+        rel_grad_note = "Using TDOT STD. DWG RD18-SE-1, Table 1."
     if relative_gradient <= 0:
         raise ValueError("Relative gradient must be positive.")
 
@@ -1438,8 +1435,8 @@ def _calculate_tdot_superelevation(
                 lane_width_ft, lanes_rotated, e, relative_gradient
             )
             runoff_note = (
-                "Calculated with RD11-SE-1 and rounded to the nearest whole foot to match the "
-                "RD11-LR table convention."
+                "Calculated with RD18-SE-1 and rounded to the nearest whole foot to match the "
+                "RD18-LR table convention."
             )
         if Lt_manual is not None:
             if Lt_manual < 0:
@@ -1453,9 +1450,14 @@ def _calculate_tdot_superelevation(
     warnings: list[str] = []
     if lookup.get("below_minimum_radius") and e_manual is None:
         warnings.append(str(lookup["note"]))
+    if not normal_crown_only and lanes_used in {4, 6}:
+        warnings.append(
+            "RD18-LR supports the selected lane count for runoff length. The circular transition "
+            "is schematic; verify placement for this roadway section against the project plans."
+        )
     if spiral_options is None and speed_mph >= 50 and e >= 0.03:
         warnings.append(
-            "TDOT RD11-SE-1 recommends a spiral for design speed 50 mph or greater and e of 3% or greater."
+            "TDOT RD18-SE-1 recommends a spiral for design speed 50 mph or greater and e of 3% or greater."
         )
     profile_id = tdot_criteria.TDOT_PROFILE_ID
     result = {
@@ -1498,7 +1500,7 @@ def _calculate_tdot_superelevation(
         "extra_width": 0.0,
         "extra_width_note": None,
         "friction": None,
-        "friction_note": "Not used by the TDOT RD11 table profile.",
+        "friction_note": "Not used by the TDOT RD18 table profile.",
         "relative_gradient": relative_gradient,
         "rel_grad_note": rel_grad_note,
         "Lr": L,
@@ -1510,7 +1512,7 @@ def _calculate_tdot_superelevation(
             "widths_rotated": n1,
             "runoff_factor": bw if not normal_crown_only and L_manual is None else None,
         },
-        "lanes_note": "Using TDOT RD11-SE-1, Table 2.",
+        "lanes_note": "Using TDOT RD18-SE-1, Table 2.",
         "r_normal": float(lookup["normal_radius"]),
         "r_reverse": float(lookup["reverse_radius"]),
         "r_note": f"Using {lookup['source']} exact speed row.",
@@ -1533,13 +1535,6 @@ def _calculate_tdot_superelevation(
             "lanes_note": "Using TDOT RD18-SE-1 runoff length adjustment factors.",
             "friction_note": "TDOT RD18 selects the rate from its radius table.",
             "minimum_spiral_in_spiral_ft": total_transition,
-        })
-        result["calculation_metadata"]["criteria"].update({
-            "profile_name": "TDOT RD18 undivided spiral",
-            "revision": tdot_criteria.RD18_REVISION,
-            "source_documents": [{"title": "TDOT RD18-LR-1/2 and RD18-SE-1/2/2A",
-                                  "url": tdot_criteria.RD18_DRAWINGS,
-                                  "revision": tdot_criteria.RD18_REVISION}],
         })
     result["calculation_metadata"]["criteria"] = criteria_for_result(result)
     if lengths_only:

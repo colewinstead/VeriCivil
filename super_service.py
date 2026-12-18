@@ -74,7 +74,7 @@ def application_manifest() -> dict[str, Any]:
                     "area": ["rural", "urban", "local"],
                     "speed": [str(value) for value in range(15, 85, 5)],
                 },
-                "tdot-rd11-2026-04-30": {
+                TDOT_PROFILE_ID: {
                     "facility": ["undivided"],
                     "area": ["rural", "urban"],
                     "speed": [str(value) for value in range(20, 75, 5)],

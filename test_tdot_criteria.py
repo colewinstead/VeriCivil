@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
 import Super
 from criteria_info import criteria_metadata, criteria_profiles
 import super_exports
 import super_service
+import super_project
 import tdot_criteria
 
 
@@ -57,15 +60,32 @@ class TDOTCriteriaTests(unittest.TestCase):
                 radii = [row_radii[column] for _, row_radii in rows]
                 self.assertTrue(all(left >= right for left, right in zip(radii, radii[1:])))
 
-    def test_tdot_metadata_records_both_requested_standard_sections(self):
+    def test_tdot_metadata_records_governing_revisions(self):
         metadata = criteria_metadata("tdot")
-        documents = metadata["source_documents"]
-        self.assertIn("RD11TYP05", documents[0]["applicable_anchors"])
-        self.assertIn("RD11SLP06", documents[0]["applicable_anchors"])
-        typical = next(document for document in documents if "typical sections" in document["title"].lower())
-        self.assertIn("RD11-TS-1", typical["applicable_sheets"])
-        self.assertIn("RD11-TS-7B", typical["applicable_sheets"])
+        _, transition, runoff = metadata["source_documents"]
+        self.assertEqual(transition["issue_date"], "2026-07-31")
+        self.assertIn("RD18-SE-2A", transition["applicable_sheets"])
+        self.assertEqual(runoff["revision"], "2026-10-30")
+        self.assertEqual(runoff["applicable_sheets"], ["RD18-LR-1", "RD18-LR-2"])
         self.assertIn("never selected automatically", metadata["active_table_policy"]["allowable_6_percent"])
+
+    def test_revised_urban_runoff_and_project_round_trip(self):
+        # RD18-LR-1 desirable table: 25 mph, 167 ft, 2% e and 33 ft runoff.
+        result = self.calculate(speed="25", radius="167", area="urban")
+        self.assertEqual((result["e"], result["Lr"], result["Lt"]), (0.02, 33.0, 33.0))
+        self.assertEqual((result["pnc_ft"], result["full_super_ft"]), (967.0, 1033.0))
+        criteria = result["calculation_metadata"]["criteria"]
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "rd18.json"
+            super_project.save_project(path, {
+                "version": super_project.PROJECT_VERSION,
+                "criteria": criteria,
+                "vars": {"criteria_profile": tdot_criteria.TDOT_PROFILE_ID},
+                "curves": [{"results": result, "meta": {"curve_direction": "left"}}],
+            })
+            project = super_project.load_project(path)
+        self.assertEqual(project["vars"]["criteria_profile"], tdot_criteria.TDOT_PROFILE_ID)
+        self.assertEqual(project["curves"][0]["results"]["Lr"], 33.0)
 
     def test_rural_design_guide_example_matches_tdot_values(self):
         result = self.calculate()
@@ -92,8 +112,8 @@ class TDOTCriteriaTests(unittest.TestCase):
         two_lane = self.calculate(speed="70", radius="1810", lanes="2")
         six_lane = self.calculate(speed="70", radius="1810", lanes="6")
         self.assertAlmostEqual(two_lane["e"], 0.08)
-        self.assertEqual(two_lane["Lr"], 240.0)
-        self.assertEqual(six_lane["Lr"], 482.0)
+        self.assertEqual(two_lane["Lr"], 192.0)
+        self.assertEqual(six_lane["Lr"], 386.0)
 
     def test_urban_table_uses_conservative_next_rate(self):
         exact = self.calculate(speed="50", radius="4280", area="urban")
