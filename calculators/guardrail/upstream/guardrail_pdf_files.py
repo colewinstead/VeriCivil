@@ -15,16 +15,19 @@ def merge_with_appendices(
     out_pdf_path: str,
 ) -> None:
     """Append labeled PDF sections while preserving each source page's native size."""
+    writer = PdfWriter()
+    writer.append(main_pdf_path, outline_item="Guardrail Calculations")
+    append_reference_pages(writer, appendices)
+    with open(out_pdf_path, "wb") as f:
+        writer.write(f)
+
+
+def append_reference_pages(writer: PdfWriter, appendices: list[tuple[str, str, str]]) -> None:
+    """Append each labeled reference and preserve the source page sizes and rotation."""
     from reportlab.lib.pagesizes import letter
     from reportlab.pdfgen import canvas as reportlab_canvas
 
-    writer = PdfWriter()
-
-    main_reader = PdfReader(main_pdf_path)
-    for p in main_reader.pages:
-        writer.add_page(p)
-
-    outline_items = [("Guardrail Calculations", 0)]
+    outline_items = []
     appendix_pages = []
 
     for appendix_label, title, appendix_path in appendices:
@@ -84,10 +87,6 @@ def merge_with_appendices(
 
     for title, page_index in outline_items:
         writer.add_outline_item(title, page_index)
-
-    with open(out_pdf_path, "wb") as f:
-        writer.write(f)
-
 
 def appendix_manifest(pdf_data: dict) -> list[tuple[str, str, str]]:
     facility = str(pdf_data.get("__facility_code", "two_lane_two_way"))

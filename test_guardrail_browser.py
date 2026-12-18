@@ -52,8 +52,8 @@ class GuardrailBrowserTests(unittest.TestCase):
         self.assertIn("Mainline west", summary)
         self.assertIn("12+00", summary)
         self.assertIn("Required rail", summary)
-        self.assertIn("Excluded — Awaiting calculation", summary)
-        self.assertIn("Excluded — Needs review", summary)
+        self.assertIn("Awaiting calculation", summary)
+        self.assertIn("Needs review", summary)
         sheets = " ".join(page.extract_text() for page in pdf.pages[1:])
         self.assertIn("Mainline west", sheets)
         self.assertNotIn("Ramp connection", sheets)
@@ -63,6 +63,26 @@ class GuardrailBrowserTests(unittest.TestCase):
         self.assertEqual(len(pdf.pages), 1 + len(PdfReader(BytesIO(named["content"])).pages))
         with self.assertRaisesRegex(ValueError, "at least one valid"):
             request("export_project_pdf", installations=rows[1:])
+
+    def test_combined_pdf_puts_distinct_references_after_all_sheets(self):
+        values = {**service.DEFAULTS, "pdf_style": "1", "include_appendices": "yes"}
+        rows = [
+            {"name": "Bridge No. 101", "status": "Calculated", "values": values},
+            {"name": "Bridge No. 102", "status": "Calculated", "values": values},
+            {"name": "Bridge No. 103", "status": "Calculated", "values": {
+                **values, "facility": "divided_highway", "opposing_distance_mode": "calculated",
+            }},
+        ]
+        result = request("export_project_pdf", installations=rows, project="SR 49 Widening",
+                         project_number="12345", county="Rankin")
+        pages = [" ".join(page.extract_text().split()) for page in PdfReader(BytesIO(result["content"])).pages]
+        for page in pages[:4]:
+            self.assertIn("SR 49 Widening", page)
+            self.assertIn("12345", page)
+        self.assertIn("Bridge No. 103", pages[3])
+        self.assertIn("APPENDIX A MDOT Roadway Design Manual Reference", pages[4])
+        for title in ("MDOT Roadway Design Manual Reference", "MDOT Standard Plan GR-4a", "MDOT Standard Plan GR-4"):
+            self.assertEqual(sum(page.startswith("APPENDIX ") and f" {title} " in page for page in pages), 1)
 
     def test_clearzone_and_divided_linked_manual_modes(self):
         from guardrail_engine import resolve_clear_zone

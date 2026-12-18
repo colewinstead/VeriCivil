@@ -127,13 +127,13 @@ def calculate(values):
             "source_commit": SOURCE["commit"], "limitations": LIMITATIONS}
 
 
-def _report_bytes(accepted, values, county):
+def _report_bytes(accepted, values, county, *, include_appendices=None):
     from guardrail_pdf_files import appendix_manifest, write_report
     from guardrail_report import report_payload
 
     report = ReportModel(accepted, ReportStyle(int(values["pdf_style"])),
                          datetime.now().strftime("%Y-%m-%d %H:%M"), county, "Project Number")
-    include = values["include_appendices"] == "yes"
+    include = values["include_appendices"] == "yes" if include_appendices is None else include_appendices
     if include and any(not Path(path).is_file() for _, _, path in appendix_manifest(report_payload(report))):
         raise ValueError("A bundled MDOT reference is missing. Reload the calculator and try again.")
     with tempfile.TemporaryDirectory() as folder:
@@ -158,15 +158,19 @@ def _identify_installation(values, name):
 
 def _project_report(payload, county):
     from io import BytesIO
-    from textwrap import wrap
 
     from pypdf import PdfWriter
-    from reportlab.lib.pagesizes import letter
-    from reportlab.pdfgen.canvas import Canvas
+    from guardrail_pdf import generate_project_summary
+    from guardrail_pdf_files import append_reference_pages, appendix_manifest
+    from guardrail_report import report_payload
 
     rows = payload.get("installations")
     if not isinstance(rows, list) or not 1 <= len(rows) <= 100:
         raise ValueError("Select a project with 1 to 100 guardrail installations.")
+    project = payload.get("project", "")
+    project_number = payload.get("project_number", "")
+    if any(not isinstance(field, str) or len(field) > 1000 for field in (project, project_number, county)):
+        raise ValueError("Invalid project information.")
     entries = []
     for raw in rows:
         row = _object(raw, "Installation")
@@ -181,6 +185,10 @@ def _project_report(payload, county):
         if status == "Calculated":
             try:
                 values = _identify_installation(_values(row.get("values")), name)
+                if project:
+                    values["project"] = project
+                if project_number:
+                    values["job_number"] = project_number
                 accepted = snapshot(values)
             except ValueError:
                 status = "Needs review"
@@ -189,43 +197,32 @@ def _project_report(payload, county):
     if not any(accepted is not None for _, _, _, accepted, _ in entries):
         raise ValueError("Calculate at least one valid installation before exporting a combined PDF.")
 
+    summary_rows = []
+    for name, location, status, accepted, _ in entries:
+        result = accepted.result.as_dict() if accepted is not None else None
+        lengths = (result["B_required"], result["D_required"]) if result is not None else None
+        summary_rows.append((name, location, status, lengths))
     summary = BytesIO()
-    canvas = Canvas(summary, pagesize=letter)
-    canvas.setTitle("Guardrail Length of Need — Project Summary")
-
-    def header():
-        canvas.setFont("Helvetica-Bold", 16)
-        canvas.drawString(48, 744, "Guardrail Length of Need — Project Summary")
-        canvas.setFont("Helvetica", 10)
-        canvas.drawString(48, 722, "Lengths are per installation. They are not installed or pay-item quantities.")
-        return 696
-
-    y = header()
-    for index, (name, location, status, accepted, _) in enumerate(entries, 1):
-        lines = wrap(f"{index}. {name}" + (f" — {location}" if location else ""), width=90)
-        if y - (len(lines) + 2) * 14 < 48:
-            canvas.showPage()
-            y = header()
-        for line in lines:
-            canvas.drawString(48, y, line)
-            y -= 14
-            if y < 48:
-                canvas.showPage()
-                y = header()
-        if accepted is not None:
-            result = accepted.result.as_dict()
-            status = f"Valid · Required rail: near {result['B_required']:,.2f} ft / opposing {result['D_required']:,.2f} ft"
-        else:
-            status = f"Excluded — {status}"
-        canvas.drawString(62, y, status)
-        y -= 24
-    canvas.save()
+    generate_project_summary(summary, project, project_number, county, summary_rows)
 
     writer = PdfWriter()
-    writer.append(BytesIO(summary.getvalue()))
+    writer.append(BytesIO(summary.getvalue()), outline_item="Project Summary")
+    references = {}
     for name, _, _, accepted, values in entries:
-        if accepted is not None:
-            writer.append(BytesIO(_report_bytes(accepted, values, county)), outline_item=name)
+        if accepted is None:
+            continue
+        writer.append(BytesIO(_report_bytes(accepted, values, county, include_appendices=False)), outline_item=name)
+        if values["include_appendices"] == "yes":
+            report = ReportModel(accepted, ReportStyle(int(values["pdf_style"])), "", county, "Project Number")
+            for _, title, path in appendix_manifest(report_payload(report)):
+                if not Path(path).is_file():
+                    raise ValueError("A bundled MDOT reference is missing. Reload the calculator and try again.")
+                references.setdefault(path, title)
+    if references:
+        append_reference_pages(writer, [
+            (f"APPENDIX {chr(ord('A') + index)}", title, path)
+            for index, (path, title) in enumerate(references.items())
+        ])
     output = BytesIO()
     writer.write(output)
     return {"filename": "guardrail-project-calculations.pdf", "mime": "application/pdf", "content": output.getvalue()}

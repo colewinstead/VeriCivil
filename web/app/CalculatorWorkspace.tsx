@@ -25,6 +25,7 @@ export type ToolWorkspace = {
   onBusy(busy: boolean): void;
   showUpdates(): void;
   projectInfo: ProjectInfo;
+  updateProjectInfo(fields: Partial<ProjectInfo>): void;
 };
 
 const labels: Record<Tool, string> = {
@@ -325,6 +326,14 @@ export default function CalculatorWorkspace({ webView, navigate, desktop, brandi
   };
 
   const sharedSource = live.superelevation?.landxml_source;
+  const updateProjectInfo = (fields: Partial<ProjectInfo>) => {
+    const info = { ...metadata.current, ...fields };
+    if (JSON.stringify(info) === JSON.stringify(metadata.current)) return;
+    revision.current++;
+    metadata.current = info;
+    setProjectInfo(info);
+    updateDirty();
+  };
   const props = (tool: Tool): ToolWorkspace => ({
     initial: initial[tool],
     publish: (section, changed) => publish(tool, section, changed),
@@ -346,6 +355,7 @@ export default function CalculatorWorkspace({ webView, navigate, desktop, brandi
     sharedSource: object(sharedSource) ? sharedSource as Landxml : undefined,
     showUpdates: () => setUpdatesOpen(true),
     projectInfo,
+    updateProjectInfo,
   });
 
   return <>
@@ -381,12 +391,7 @@ export default function CalculatorWorkspace({ webView, navigate, desktop, brandi
         event.preventDefault();
         const data = new FormData(event.currentTarget);
         const info = Object.fromEntries(PROJECT_FIELDS.map(field => [field, String(data.get(field) ?? "")])) as ProjectInfo;
-        if (JSON.stringify(info) !== JSON.stringify(metadata.current)) {
-          revision.current++;
-          metadata.current = info;
-          setProjectInfo(info);
-          updateDirty();
-        }
+        updateProjectInfo(info);
         editDialog.current?.close();
       }}>
         {PROJECT_FIELDS.map(field => <label key={field}>{fieldLabels[field]}<input name={field} defaultValue={projectInfo[field]} /></label>)}

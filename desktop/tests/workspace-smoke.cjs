@@ -101,11 +101,22 @@ async function run() {
   assert.equal(await js("document.querySelector('.guardrail-editor [name=adt]').value"), '6000');
   await js("document.querySelector('.guardrail-installations li:nth-child(2) button').click()");
   assert.equal(await js("document.querySelector('.guardrail-editor [name=adt]').value"), '7000');
+  await js(`(() => {
+    for (const [name, value] of [['project', 'SR 49 Bridge Improvements'], ['job_number', '001234/301001']]) {
+      const input = document.querySelector('.guardrail-project [name=' + name + ']');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  })()`);
+  await wait("document.querySelector('.project-header').textContent.includes('001234/301001')");
   const installationsFile = file;
   dialog.showSaveDialog = async () => ({ filePath: installationsFile, canceled: false });
   await click('Save roadway project…');
   await wait("document.body.textContent.includes('Project saved.')");
-  const guardrail = JSON.parse(await readFile(installationsFile, 'utf8')).calculators.guardrail;
+  const savedInstallations = JSON.parse(await readFile(installationsFile, 'utf8'));
+  assert.equal(savedInstallations.project.name, 'SR 49 Bridge Improvements');
+  assert.equal(savedInstallations.project.number, '001234/301001');
+  const guardrail = savedInstallations.calculators.guardrail;
   assert.equal(guardrail.version, 2);
   assert.deepEqual(guardrail.installations.map(item => item.values.adt), ['6000', '7000']);
   dialog.showOpenDialog = async () => ({ filePaths: [installationsFile], canceled: false });
@@ -114,6 +125,7 @@ async function run() {
   await click('Open roadway project…');
   await wait("document.querySelectorAll('.guardrail-installations li').length === 2");
   assert.equal(await js("document.querySelector('.guardrail-editor [name=adt]').value"), '7000');
+  assert.equal(await js("document.querySelector('.guardrail-project [name=job_number]').value"), '001234/301001');
   console.log(`${edition.productName} hidden workspace smoke passed.`);
 }
 
