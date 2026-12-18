@@ -2,6 +2,7 @@
 
 from dataclasses import asdict
 from datetime import date, datetime
+from functools import partial
 import json
 from pathlib import Path
 import tempfile
@@ -11,7 +12,7 @@ from guardrail_design import (
     SUPPORTED_SPEEDS, SUPPORTED_FLARE_RATES, ClearZoneCriteria, ClearZoneSelection, HazardOffsetSource,
     ReportStyle, SideSlope,
 )
-from guardrail_engine import create_snapshot, resolve_clear_zone
+from guardrail_engine import adt_bucket_index, create_snapshot, resolve_clear_zone
 from guardrail_models import CalculationInputs, HazardBarrierInputs, ProjectMetadata, ReportModel
 from guardrail_parsing import parse_number
 from guardrail_validation import create_roadway, lane_count
@@ -127,8 +128,12 @@ def calculate(values):
             "source_commit": SOURCE["commit"], "limitations": LIMITATIONS}
 
 
+def _runout_cell(accepted):
+    return accepted.inputs.speed, adt_bucket_index(accepted.inputs.adt)
+
+
 def _report_bytes(accepted, values, county, *, include_appendices=None):
-    from guardrail_pdf_files import appendix_manifest, write_calc_pdf
+    from guardrail_pdf_files import appendix_manifest, merge_with_appendices, write_calc_pdf
     from guardrail_report import report_payload
 
     report = ReportModel(accepted, ReportStyle(int(values["pdf_style"])),
@@ -139,7 +144,8 @@ def _report_bytes(accepted, values, county, *, include_appendices=None):
         raise ValueError("A bundled MDOT reference is missing. Reload the calculator and try again.")
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "guardrail-calculations.pdf"
-        complete = write_calc_pdf(str(path), pdf_data, include_appendix=include)
+        merger = partial(merge_with_appendices, runout_cells=(_runout_cell(accepted),))
+        complete = write_calc_pdf(str(path), pdf_data, include_appendix=include, merger=merger)
         if include and not complete:
             raise ValueError("The PDF references could not be included. Try downloading again.")
         return path.read_bytes()
@@ -209,10 +215,12 @@ def _project_report(payload, county):
     writer = PdfWriter()
     writer.append(BytesIO(summary.getvalue()), outline_item="Project Summary")
     references = {}
+    runout_cells = set()
     for name, _, _, accepted, values in entries:
         if accepted is None:
             continue
         writer.append(BytesIO(_report_bytes(accepted, values, county, include_appendices=False)), outline_item=name)
+        runout_cells.add(_runout_cell(accepted))
         if values["include_appendices"] == "yes":
             report = ReportModel(accepted, ReportStyle(int(values["pdf_style"])), "", county, "Project Number")
             for _, title, path in appendix_manifest(report_payload(report)):
@@ -223,7 +231,7 @@ def _project_report(payload, county):
         append_reference_pages(writer, [
             (f"APPENDIX {chr(ord('A') + index)}", title, path)
             for index, (path, title) in enumerate(references.items())
-        ])
+        ], runout_cells=runout_cells)
     output = BytesIO()
     writer.write(output)
     return {"filename": "guardrail-project-calculations.pdf", "mime": "application/pdf", "content": output.getvalue()}

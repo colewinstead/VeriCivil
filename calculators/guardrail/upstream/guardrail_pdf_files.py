@@ -3,6 +3,8 @@
 import os
 import tempfile
 from io import BytesIO
+from hashlib import sha256
+from pathlib import Path
 from pypdf import PdfReader, PdfWriter
 from guardrail_models import ReportModel
 from guardrail_pdf import generate_pdf_calc_sheet
@@ -13,22 +15,46 @@ def merge_with_appendices(
     main_pdf_path: str,
     appendices: list[tuple[str, str, str]],
     out_pdf_path: str,
+    *, runout_cells=(),
 ) -> None:
     """Append labeled PDF sections while preserving each source page's native size."""
     writer = PdfWriter()
     writer.append(main_pdf_path, outline_item="Guardrail Calculations")
-    append_reference_pages(writer, appendices)
+    append_reference_pages(writer, appendices, runout_cells=runout_cells)
     with open(out_pdf_path, "wb") as f:
         writer.write(f)
 
 
-def append_reference_pages(writer: PdfWriter, appendices: list[tuple[str, str, str]]) -> None:
+def _highlight_runout_cells(canvas, cells):
+    # Table 9-6-A grid bounds in points from the top left of the pinned letter-size PDF.
+    columns = (124.82, 174.98, 228.89, 280.25, 330.43)
+    rows = (187.58, 206.54, 225.14, 243.62, 262.13, 280.61, 299.09, 317.57, 336.17, 355.01)
+    inset = 1.5
+    canvas.saveState()
+    canvas.setStrokeColorRGB(0.66, 0.39, 0.0)
+    canvas.setFillColorRGB(1.0, 0.78, 0.22)
+    canvas.setFillAlpha(0.28)
+    canvas.setLineWidth(1.0)
+    for speed, adt_column in sorted(set(cells)):
+        row = (70 - speed) // 5
+        left, right = columns[adt_column:adt_column + 2]
+        top, bottom = rows[row:row + 2]
+        canvas.rect(left + inset, 792 - bottom + inset,
+                    right - left - 2 * inset, bottom - top - 2 * inset, stroke=1, fill=1)
+    canvas.restoreState()
+    canvas.setFont("Helvetica", 7)
+    canvas.setFillColorRGB(0.46, 0.29, 0.0)
+    canvas.drawCentredString(306, 683, "Highlighted cells show the runout lengths used in this report.")
+
+
+def append_reference_pages(writer: PdfWriter, appendices: list[tuple[str, str, str]], *, runout_cells=()) -> None:
     """Append each labeled reference and preserve the source page sizes and rotation."""
     from reportlab.lib.pagesizes import letter
     from reportlab.pdfgen import canvas as reportlab_canvas
 
     outline_items = []
     appendix_pages = []
+    table_page_index = None
 
     for appendix_label, title, appendix_path in appendices:
         if not os.path.exists(appendix_path):
@@ -58,6 +84,10 @@ def append_reference_pages(writer: PdfWriter, appendices: list[tuple[str, str, s
         outline_items.append((f"{appendix_label} - {title}", divider_index))
 
         appendix_reader = PdfReader(appendix_path)
+        if (runout_cells and os.path.basename(appendix_path).lower() == "gr manual.pdf"
+                and sha256(Path(appendix_path).read_bytes()).hexdigest()
+                == "a0bdccd105d27804e28ffbd28b0758b1cefd362d66a2ca4167dc0251a9d58872"):
+            table_page_index = len(writer.pages)
         for page in appendix_reader.pages:
             if (os.path.basename(appendix_path).lower() == "gr manual.pdf"
                     and "Figure 9-6-A" in (page.extract_text() or "")):
@@ -81,6 +111,8 @@ def append_reference_pages(writer: PdfWriter, appendices: list[tuple[str, str, s
         overlay.setFillColorRGB(0.24, 0.27, 0.31)
         overlay.drawString(40, 16, footer_label)
         overlay.drawRightString(page_width - 40, 16, f"Page {page_index + 1} of {total_pages}")
+        if page_index == table_page_index:
+            _highlight_runout_cells(overlay, runout_cells)
         overlay.save()
         overlay_buffer.seek(0)
         page.merge_page(PdfReader(overlay_buffer).pages[0])
