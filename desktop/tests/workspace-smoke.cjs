@@ -84,6 +84,48 @@ async function run() {
   }
   const { default: checkCalculatorEditing } = await import('../../web/tests/calculator-editing.mjs');
   await checkCalculatorEditing(js);
+  await click('Home');
+  await click('Guardrail');
+  await wait("document.querySelector('.guardrail-installations li')");
+  await click('Add guardrail calculation');
+  await wait("document.querySelectorAll('.guardrail-installations li').length === 2");
+  await js(`(() => {
+    const input = document.querySelector('.guardrail-editor [name=adt]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '7000');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  assert.equal(await js("document.querySelector('[aria-label=\"Installation name\"]').value"), "Bridge No. ");
+  assert.equal(await js("getComputedStyle(document.querySelector('.guardrail-editor > fieldset > legend')).fontSize"),
+    await js("getComputedStyle(document.querySelector('.guardrail-inputs h2')).fontSize"));
+  await js("document.querySelector('.guardrail-installations li:first-child button').click()");
+  assert.equal(await js("document.querySelector('.guardrail-editor [name=adt]').value"), '6000');
+  await js("document.querySelector('.guardrail-installations li:nth-child(2) button').click()");
+  assert.equal(await js("document.querySelector('.guardrail-editor [name=adt]').value"), '7000');
+  await js(`(() => {
+    for (const [name, value] of [['project', 'SR 49 Bridge Improvements'], ['job_number', '001234/301001']]) {
+      const input = document.querySelector('.guardrail-project [name=' + name + ']');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  })()`);
+  await wait("document.querySelector('.project-header').textContent.includes('001234/301001')");
+  const installationsFile = file;
+  dialog.showSaveDialog = async () => ({ filePath: installationsFile, canceled: false });
+  await click('Save roadway project…');
+  await wait("document.body.textContent.includes('Project saved.')");
+  const savedInstallations = JSON.parse(await readFile(installationsFile, 'utf8'));
+  assert.equal(savedInstallations.project.name, 'SR 49 Bridge Improvements');
+  assert.equal(savedInstallations.project.number, '001234/301001');
+  const guardrail = savedInstallations.calculators.guardrail;
+  assert.equal(guardrail.version, 2);
+  assert.deepEqual(guardrail.installations.map(item => item.values.adt), ['6000', '7000']);
+  dialog.showOpenDialog = async () => ({ filePaths: [installationsFile], canceled: false });
+  await click('New project');
+  await wait("document.querySelector('.calculator-home')");
+  await click('Open roadway project…');
+  await wait("document.querySelectorAll('.guardrail-installations li').length === 2");
+  assert.equal(await js("document.querySelector('.guardrail-editor [name=adt]').value"), '7000');
+  assert.equal(await js("document.querySelector('.guardrail-project [name=job_number]').value"), '001234/301001');
   console.log(`${edition.productName} hidden workspace smoke passed.`);
 }
 

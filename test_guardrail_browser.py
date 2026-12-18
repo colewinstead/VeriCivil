@@ -39,6 +39,91 @@ class GuardrailBrowserTests(unittest.TestCase):
         self.assertEqual(len(outputs), 2592)
         self.assertEqual(digest(outputs), FIXTURE["engineering"])
 
+    def test_project_pdf_includes_only_current_valid_installations(self):
+        values = {**service.DEFAULTS, "include_appendices": "no", "pdf_style": "1"}
+        rows = [
+            {"name": "Mainline west", "station": "12+00", "side": "Both sides", "status": "Calculated", "values": values},
+            {"name": "Ramp connection", "status": "Awaiting calculation", "values": values},
+            {"name": "Invalid median", "status": "Calculated", "values": {**values, "speed": ""}},
+        ]
+        combined = request("export_project_pdf", installations=rows)
+        pdf = PdfReader(BytesIO(combined["content"]))
+        summary = " ".join(pdf.pages[0].extract_text().split())
+        self.assertIn("Mainline west", summary)
+        self.assertIn("12+00", summary)
+        self.assertIn("Final design outputs by installation", summary)
+        for label in ("A - Near Side", "B - Near Rail", "C - Opposing Side", "D - Opposing Rail"):
+            self.assertIn(label, summary)
+        for length in ("130.6458", "87.5000", "55.6458", "12.5000"):
+            self.assertIn(length, summary)
+        self.assertNotIn("84.8693", summary)
+        self.assertNotIn("Both sides", summary)
+        self.assertIn("Awaiting calculation", summary)
+        self.assertIn("Needs review", summary)
+        sheets = " ".join(page.extract_text() for page in pdf.pages[1:])
+        self.assertIn("Mainline west", sheets)
+        self.assertNotIn("Both sides", sheets)
+        self.assertNotIn("Ramp connection", sheets)
+        self.assertNotIn("Invalid median", sheets)
+        named = request("export_pdf", values, installation_name="Mainline west")
+        self.assertEqual(named["filename"], "guardrail-calculations-Mainline-west.pdf")
+        self.assertEqual(len(pdf.pages), 1 + len(PdfReader(BytesIO(named["content"])).pages))
+        with self.assertRaisesRegex(ValueError, "at least one valid"):
+            request("export_project_pdf", installations=rows[1:])
+
+    def test_combined_pdf_puts_distinct_references_after_all_sheets(self):
+        values = {**service.DEFAULTS, "pdf_style": "1", "include_appendices": "yes"}
+        rows = [
+            {"name": "Bridge No. 101", "status": "Calculated", "values": values},
+            {"name": "Bridge No. 102", "status": "Calculated", "values": values},
+            {"name": "Bridge No. 103", "status": "Calculated", "values": {
+                **values, "facility": "divided_highway", "opposing_distance_mode": "calculated",
+            }},
+        ]
+        result = request("export_project_pdf", installations=rows, project="SR 49 Widening",
+                         project_number="12345", county="Rankin")
+        pages = [" ".join(page.extract_text().split()) for page in PdfReader(BytesIO(result["content"])).pages]
+        for page in pages[:4]:
+            self.assertIn("SR 49 Widening", page)
+            self.assertIn("12345", page)
+        metadata_styles = []
+        def visit(text, _cm, _tm, font, size):
+            if text.strip() == "SR 49 Widening" and font:
+                metadata_styles.append((font.get("/BaseFont"), size))
+
+        PdfReader(BytesIO(result["content"])).pages[1].extract_text(visitor_text=visit)
+        self.assertIn(("/Helvetica-Bold", 10), metadata_styles)
+        self.assertIn("Bridge No. 103", pages[3])
+        self.assertIn("APPENDIX A MDOT Roadway Design Manual Reference", pages[4])
+        for title in ("MDOT Roadway Design Manual Reference", "MDOT Standard Plan GR-4a", "MDOT Standard Plan GR-4"):
+            self.assertEqual(sum(page.startswith("APPENDIX ") and f" {title} " in page for page in pages), 1)
+
+    def test_appendix_highlights_selected_runout_cells(self):
+        values = {**service.DEFAULTS, "pdf_style": "1", "speed": "60", "adt": "5000"}
+        other = {**values, "speed": "45", "adt": "1000", "include_appendices": "no"}
+        excluded = {**values, "speed": "70", "adt": "10000"}
+        rows = [
+            {"name": "First", "status": "Calculated", "values": values},
+            {"name": "Same cell", "status": "Calculated", "values": values},
+            {"name": "Second cell", "status": "Calculated", "values": other},
+            {"name": "Pending", "status": "Awaiting calculation", "values": excluded},
+        ]
+
+        def highlighted_cells(report):
+            pages = [page for page in PdfReader(BytesIO(report["content"])).pages
+                     if "Highlighted cells show the runout lengths" in page.extract_text()]
+            self.assertEqual(len(pages), 1)
+            self.assertIn("Table 9-6-A", pages[0].extract_text())
+            operations = pages[0].get_contents().operations
+            return {tuple(round(float(value), 2) for value in args)
+                    for (args, operator), (_, following) in zip(operations, operations[1:])
+                    if operator == b"re" and following == b"B*"}
+
+        cell_250 = (176.48, 549.88, 50.91, 15.48)
+        cell_135 = (230.39, 494.41, 48.36, 15.48)
+        self.assertEqual(highlighted_cells(request("export_pdf", values)), {cell_250})
+        self.assertEqual(highlighted_cells(request("export_project_pdf", installations=rows)), {cell_250, cell_135})
+
     def test_clearzone_and_divided_linked_manual_modes(self):
         from guardrail_engine import resolve_clear_zone
         for criteria, slope, selection, adt in itertools.product(("new_construction", "3r"), ("6:1_or_flatter", "5:1_to_4:1"),

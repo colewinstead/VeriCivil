@@ -21,7 +21,9 @@ export function legacyProjectInfo(sections: Sections) {
   }
   const superVars = sections.superelevation?.vars;
   if (object(superVars)) collect("superelevation", "name", superVars.project_name);
-  const guardrail = sections.guardrail?.values;
+  const guardrailSection = sections.guardrail;
+  const firstInstallation = Array.isArray(guardrailSection?.installations) ? guardrailSection.installations[0] : undefined;
+  const guardrail = guardrailSection?.values ?? firstInstallation?.values;
   if (object(guardrail)) {
     collect("guardrail", "name", guardrail.project);
     collect("guardrail", "number", guardrail.job_number);
@@ -116,17 +118,27 @@ function checkSection(tool: Tool, section: unknown, guardrailFields?: string[]):
       (section.curves !== undefined && !Array.isArray(section.curves)))) {
     throw new Error("Unsupported Superelevation project.");
   }
-  if (tool === "guardrail" && (section.format !== "vericivil.guardrail" || section.version !== 1 ||
-      !object(section.values) || Object.values(section.values).some(value => typeof value !== "string" || value.length > 1000) ||
-      (section.drawing !== undefined && !object(section.drawing)))) {
-    throw new Error("Unsupported Guardrail project.");
-  }
-  if (tool === "guardrail" && guardrailFields && object(section.values)) {
-    const values = section.values;
-    if (Object.keys(values).some(key => !guardrailFields.includes(key)) ||
-        guardrailFields.some(key => key !== "clear_zone_criteria" && !Object.hasOwn(values, key))) {
-      throw new Error("Guardrail project inputs are incomplete or unsupported.");
-    }
+  if (tool === "guardrail") {
+    const validInputs = (row: Section) => object(row.values) &&
+      Object.values(row.values).every(value => typeof value === "string" && value.length <= 1000) &&
+      (row.drawing === undefined || object(row.drawing)) &&
+      (!guardrailFields || (Object.keys(row.values).every(key => guardrailFields.includes(key)) &&
+        guardrailFields.every(key => key === "clear_zone_criteria" || Object.hasOwn(row.values as Section, key))));
+    if (section.format !== "vericivil.guardrail") throw new Error("Unsupported Guardrail project.");
+    if (section.version === 1) {
+      if (!validInputs(section)) throw new Error("Guardrail project inputs are incomplete or unsupported.");
+    } else if (section.version === 2) {
+      const rows: unknown = section.installations;
+      if (!Array.isArray(rows) || rows.length === 0 || rows.length > 100 ||
+          rows.some(row => !object(row) || !validInputs(row) || typeof row.id !== "string" || !row.id ||
+            typeof row.name !== "string" || !row.name.trim() || row.name.length > 100 ||
+            !["alignment", "station", "notes"].every(key =>
+              typeof row[key] === "string" && (row[key] as string).length <= 1000)) ||
+          new Set(rows.map(row => row.id)).size !== rows.length ||
+          !rows.some(row => row.id === section.active_id)) {
+        throw new Error("Invalid Guardrail installations or selection.");
+      }
+    } else throw new Error("Unsupported Guardrail project version.");
   }
   if (tool === "crushed_stone_base" && (section.version !== 1 || typeof section.density !== "string" ||
       typeof section.waste !== "string" || !Array.isArray(section.segments) || !section.segments.length ||
@@ -137,13 +149,25 @@ function checkSection(tool: Tool, section: unknown, guardrailFields?: string[]):
   }
 }
 
+function migrateGuardrail(section: Section): Section {
+  if (section.version !== 1) return section;
+  const { values, drawing, landxml_source, ...metadata } = section;
+  return { ...metadata, version: 2, active_id: "guardrail-1", installations: [{
+    id: "guardrail-1", name: "Guardrail 1", alignment: "",
+    station: object(values) && typeof values.route_location === "string" ? values.route_location : "",
+    notes: "",
+    values, ...(drawing === undefined ? {} : { drawing }),
+    ...(landxml_source == null ? {} : { landxml_source }),
+  }] };
+}
+
 function extract(sections: Sections) {
   const files: Record<string, { content: string }> = {};
   const calculators: Sections = { ...sections };
-  for (const tool of ["superelevation", "guardrail"] as const) {
-    const section = calculators[tool];
-    if (!section || !object(section.landxml_source)) continue;
-    const { content, ...ref } = section.landxml_source;
+  function extractSource(record: Section): Section {
+    if (record.landxml_source == null) return record;
+    if (!object(record.landxml_source)) throw new Error("Invalid embedded LandXML source.");
+    const { content, ...ref } = record.landxml_source;
     if (typeof content !== "string" || typeof ref.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(ref.sha256)) {
       throw new Error("Invalid embedded LandXML source.");
     }
@@ -151,7 +175,14 @@ function extract(sections: Sections) {
       throw new Error("LandXML source references disagree.");
     }
     files[ref.sha256] = { content };
-    calculators[tool] = { ...section, landxml_source: ref };
+    return { ...record, landxml_source: ref };
+  }
+  for (const tool of ["superelevation", "guardrail"] as const) {
+    const section = calculators[tool];
+    if (!section) continue;
+    calculators[tool] = tool === "guardrail" && section.version === 2
+      ? { ...section, installations: (section.installations as Section[]).map(extractSource) }
+      : extractSource(section);
   }
   return { calculators, landxml: files };
 }
@@ -172,6 +203,7 @@ export async function readProject(content: string, guardrailFields?: string[]):
       throw new Error("Unsupported roadway project format.");
     }
     const tool = parsed.format === "vericivil.guardrail" ? "guardrail" : mdotTool(parsed) ?? "superelevation";
+    if (tool === "guardrail" && parsed.version !== 1) throw new Error("Open a saved roadway workspace.");
     if (tool === "guardrail" && new TextEncoder().encode(content).byteLength > 64 * 1024) {
       throw new Error("Legacy Guardrail projects are limited to 64 KiB.");
     }
@@ -181,7 +213,7 @@ export async function readProject(content: string, guardrailFields?: string[]):
       if (!object(embedded) || typeof embedded.content !== "string") throw new Error("Invalid embedded LandXML source.");
       if (embedded.sha256) await source(embedded);
     }
-    return { sections: { [tool]: parsed } as Sections, active: tool, legacy: true };
+    return { sections: { [tool]: tool === "guardrail" ? migrateGuardrail(parsed) : parsed } as Sections, active: tool, legacy: true };
   }
   if ((parsed.version !== 8 && parsed.version !== PROJECT_VERSION) || !object(parsed.calculators) || !object(parsed.landxml) ||
       !TOOLS.includes(parsed.active as Tool)) throw new Error("Unsupported roadway project version.");
@@ -195,22 +227,35 @@ export async function readProject(content: string, guardrailFields?: string[]):
   }
   const sections: Sections = {};
   const checked = new Map<string, string>();
+  const files = parsed.landxml;
+  async function restoreSource(record: Section): Promise<Section> {
+    const ref = record.landxml_source;
+    if (ref == null) return record;
+    if (!object(ref) || typeof ref.sha256 !== "string" || typeof ref.filename !== "string" ||
+        !Object.hasOwn(files, ref.sha256)) {
+      throw new Error("Missing embedded LandXML source.");
+    }
+    const item = files[ref.sha256];
+    const embedded = { ...ref, content: object(item) ? item.content : undefined };
+    if (!checked.has(ref.sha256)) checked.set(ref.sha256, (await source(embedded)).content);
+    return { ...record, landxml_source: { ...embedded, content: checked.get(ref.sha256) } };
+  }
   for (const [key, raw] of Object.entries(parsed.calculators)) {
     const tool = key as Tool;
     if (!TOOLS.includes(tool)) throw new Error("This project contains a calculator this version cannot preserve.");
     checkSection(tool, raw, guardrailFields);
-    const ref = raw.landxml_source;
-    if (ref == null) {
-      sections[tool] = raw;
-      continue;
+    if (tool === "guardrail" && raw.version === 2) {
+      const rows = [];
+      for (const item of raw.installations as Section[]) {
+        const installation = { ...await restoreSource(item) };
+        delete installation.side;
+        rows.push(installation);
+      }
+      sections[tool] = { ...raw, installations: rows };
+    } else {
+      const restored = await restoreSource(raw);
+      sections[tool] = tool === "guardrail" ? migrateGuardrail(restored) : restored;
     }
-    if (!object(ref) || typeof ref.sha256 !== "string" || !Object.hasOwn(parsed.landxml, ref.sha256)) {
-      throw new Error("Missing embedded LandXML source.");
-    }
-    const item = parsed.landxml[ref.sha256];
-    const embedded = { ...ref, content: object(item) ? item.content : undefined };
-    if (!checked.has(ref.sha256)) checked.set(ref.sha256, (await source(embedded)).content);
-    sections[tool] = { ...raw, landxml_source: { ...embedded, content: checked.get(ref.sha256) } };
   }
   return { sections, active: parsed.active as Tool, legacy: false, project };
 }

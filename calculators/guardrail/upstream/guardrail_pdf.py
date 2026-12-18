@@ -5,6 +5,9 @@ from guardrail_design import INCR_GUARDRAIL_FT
 from guardrail_models import ReportModel
 from guardrail_report import report_payload, validate_pdf_numbers
 
+FINAL_OUTPUT_LABELS = ("A - Near Side", "B - Near Rail", "C - Opposing Side", "D - Opposing Rail")
+
+
 def generate_pdf_calc_sheet(pdf_path: str, data: dict) -> None:
     """Create a formal, four-decimal-place engineering calculation package."""
     validate_pdf_numbers(data)
@@ -85,6 +88,13 @@ def generate_pdf_calc_sheet(pdf_path: str, data: dict) -> None:
         fontName="Helvetica",
         fontSize=8.5,
         leading=11,
+    ))
+    styles.add(ParagraphStyle(
+        name="ProjectMetadata",
+        parent=styles["BodySmall"],
+        fontName="Helvetica-Bold",
+        fontSize=10,
+        leading=13,
     ))
     styles.add(ParagraphStyle(
         name="Equation",
@@ -168,14 +178,20 @@ def generate_pdf_calc_sheet(pdf_path: str, data: dict) -> None:
         return Paragraph(title, styles["SectionHeading"])
 
     def metadata_table():
+        emphasized = data.get("__emphasize_project_metadata", False)
+
+        def meta(text):
+            return p(text, "ProjectMetadata" if emphasized else "BodySmall")
+
         rows = [
-            [p("<b>Project</b>"), p(value("Project")), p(f"<b>{value('Project Number Label', 'Job Number')}</b>"), p(value("Job Number"))],
-            [p("<b>Route / Location</b>"), p(value("Route / Location")), p("<b>Calculation Date</b>"), p(value("Calculation Date"))],
-            [p("<b>Prepared By</b>"), p(value("Prepared By")), p("<b>Checked By</b>"), p(value("Checked By"))],
+            [meta("<b>Project</b>"), meta(value("Project")), meta(f"<b>{value('Project Number Label', 'Job Number')}</b>"), meta(value("Job Number"))],
+            [meta("<b>Route / Location</b>"), meta(value("Route / Location")), meta("<b>Calculation Date</b>"), meta(value("Calculation Date"))],
+            [meta("<b>Prepared By</b>"), meta(value("Prepared By")), meta("<b>Checked By</b>"), meta(value("Checked By"))],
         ]
         if data.get("County"):
-            rows.append([p("<b>County</b>"), p(value("County")), "", ""])
-        table = Table(rows, colWidths=[0.95 * inch, 2.35 * inch, 1.08 * inch, 2.0 * inch])
+            rows.append([meta("<b>County</b>"), meta(value("County")), "", ""])
+        widths = (1.02, 2.36, 1.22, 1.78) if emphasized else (0.95, 2.35, 1.08, 2.0)
+        table = Table(rows, colWidths=[width * inch for width in widths])
         table.setStyle(TableStyle([
             ("GRID", (0, 0), (-1, -1), 0.5, medium_gray),
             ("BACKGROUND", (0, 0), (0, -1), light_gray),
@@ -217,15 +233,11 @@ def generate_pdf_calc_sheet(pdf_path: str, data: dict) -> None:
         return table
 
     def output_boxes():
-        entries = [
-            ("A - Near Side", value("A (near) (ft)")),
-            ("B - Near Rail", value("B (near) (ft)")),
-            ("C - Opposing Side", value("C (opp) (ft)")),
-            ("D - Opposing Rail", value("D (opp) (ft)")),
-        ]
         cells = [
-            [p(label, "ResultLabel") for label, _ in entries],
-            [p(f"{result} ft", "ResultValue") for _, result in entries],
+            [p(label, "ResultLabel") for label in FINAL_OUTPUT_LABELS],
+            [p(f"{value(key)} ft", "ResultValue") for key in (
+                "A (near) (ft)", "B (near) (ft)", "C (opp) (ft)", "D (opp) (ft)",
+            )],
         ]
         table = Table(cells, colWidths=[1.6 * inch] * 4, rowHeights=[0.27 * inch, 0.43 * inch])
         table.setStyle(TableStyle([
@@ -435,3 +447,77 @@ def generate_pdf_calc_sheet(pdf_path: str, data: dict) -> None:
 
 def render_report(pdf_path, report: ReportModel) -> None:
     generate_pdf_calc_sheet(pdf_path, report_payload(report))
+
+def generate_project_summary(output, project, project_number, county, installations):
+    """Render the combined report's first section using the calculation sheet palette."""
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import letter
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    navy = colors.HexColor("#17365D")
+    blue = colors.HexColor("#EDF3F8")
+    border = colors.HexColor("#B7BEC7")
+    muted = colors.HexColor("#3D4650")
+    title = ParagraphStyle("SummaryTitle", fontName="Helvetica-Bold", fontSize=17, leading=20, textColor=navy)
+    subtitle = ParagraphStyle("SummarySubtitle", fontName="Helvetica-Bold", fontSize=12, leading=16, textColor=navy)
+    body = ParagraphStyle("SummaryBody", fontSize=9, leading=12)
+    small = ParagraphStyle("SummarySmall", parent=body, textColor=muted, fontSize=8.5)
+    meta = ParagraphStyle("SummaryMetadata", parent=body, fontName="Helvetica-Bold", fontSize=10, leading=13)
+    header = ParagraphStyle("SummaryTableHeader", parent=body, fontName="Helvetica-Bold", textColor=colors.white)
+    numeric_header = ParagraphStyle("SummaryNumericHeader", parent=header, fontSize=8.5, alignment=2)
+    number = ParagraphStyle("SummaryLength", parent=meta, fontSize=9, alignment=2, textColor=navy)
+    doc = SimpleDocTemplate(output, pagesize=letter, leftMargin=40, rightMargin=40,
+                            topMargin=40, bottomMargin=44, title="Guardrail Length of Need - Project Summary")
+
+    def text(value, style=body):
+        return Paragraph(escape(str(value)), style)
+
+    info_rows = [[text("Project", meta), text(project or "(not provided)", meta),
+                  text("Project Number", meta), text(project_number or "(not provided)", meta)]]
+    if county:
+        info_rows.append([text("County", meta), text(county, meta), "", ""])
+    info = Table(info_rows, colWidths=[72, 194, 91, 175])
+    info.setStyle(TableStyle([
+        ("GRID", (0, 0), (-1, -1), 0.5, border),
+        ("BACKGROUND", (0, 0), (0, -1), blue), ("BACKGROUND", (2, 0), (2, 0), blue),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+        *([("SPAN", (1, 1), (-1, 1))] if county else []),
+    ]))
+
+    rows = [[text("Installation", header), text("Status", header),
+             *(Paragraph("<br/>".join(escape(part) for part in label.rsplit(" ", 1)), numeric_header)
+               for label in FINAL_OUTPUT_LABELS)]]
+    for name, location, status, lengths in installations:
+        identity = [Paragraph(f"<b>{escape(name)}</b>", body)]
+        if location:
+            identity.append(text(location, small))
+        state = text("Valid") if lengths is not None else Paragraph(f"<b>Excluded</b><br/>{escape(status)}", small)
+        measurements = [text(f"{value:,.4f}", number) for value in lengths] if lengths is not None else [text("-", number)] * len(FINAL_OUTPUT_LABELS)
+        rows.append([identity, state, *measurements])
+    schedule = Table(rows, colWidths=[148, 96, 72, 72, 72, 72], repeatRows=1, splitInRow=1)
+    schedule.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), navy), ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, blue]),
+        ("LINEBELOW", (0, 1), (-1, -1), 0.5, border), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 9), ("RIGHTPADDING", (0, 0), (-1, -1), 9),
+        ("TOPPADDING", (0, 0), (-1, -1), 8), ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+    ]))
+
+    def footer(canvas, document):
+        canvas.saveState()
+        canvas.setStrokeColor(border)
+        canvas.line(40, 27, 572, 27)
+        canvas.setFont("Helvetica", 8)
+        canvas.setFillColor(muted)
+        canvas.drawString(40, 16, "Guardrail Calculation Package | Project Summary")
+        canvas.drawRightString(572, 16, f"Summary page {document.page}")
+        canvas.restoreState()
+
+    doc.build([
+        text("GUARDRAIL LENGTH-OF-NEED CALCULATIONS", title), Spacer(1, 4),
+        text("Project summary", subtitle), Spacer(1, 12), info, Spacer(1, 20),
+        text("Final design outputs by installation", subtitle), Spacer(1, 5),
+        text("Calculated lengths are in feet. Installed lengths and pay-item quantities are separate.", small),
+        Spacer(1, 8), schedule,
+    ], onFirstPage=footer, onLaterPages=footer)
