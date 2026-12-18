@@ -33,10 +33,10 @@ test("portable projects deduplicate source text and preserve independent selecti
 test("legacy files keep their own schemas and migrate without inheriting another tool's settings", async () => {
   const superProject = await readProject(JSON.stringify(superelevation));
   assert.deepEqual(superProject, { sections: { superelevation }, active: "superelevation", legacy: true });
-  const oldGuardrail = { format: "vericivil.guardrail", version: 1, values: { adt: "6000" } };
+  const oldGuardrail = { format: "vericivil.guardrail", version: 1, values: { adt: "6000", route_location: "SR 8" } };
   const migrated = await readProject(JSON.stringify(oldGuardrail));
   assert.deepEqual(migrated, { sections: { guardrail: { ...guardrailV2,
-    installations: [{ ...legacyInstallation, values: oldGuardrail.values }] } }, active: "guardrail", legacy: true });
+    installations: [{ ...legacyInstallation, station: "SR 8", values: oldGuardrail.values }] } }, active: "guardrail", legacy: true });
 });
 
 test("future, corrupt, foreign and incomplete projects fail before replacing the active project", async () => {

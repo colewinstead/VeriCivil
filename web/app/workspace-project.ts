@@ -154,7 +154,9 @@ function migrateGuardrail(section: Section): Section {
   if (section.version !== 1) return section;
   const { values, drawing, landxml_source, ...metadata } = section;
   return { ...metadata, version: 2, active_id: "guardrail-1", installations: [{
-    id: "guardrail-1", name: "Guardrail 1", alignment: "", station: "", side: "", notes: "",
+    id: "guardrail-1", name: "Guardrail 1", alignment: "",
+    station: object(values) && typeof values.route_location === "string" ? values.route_location : "",
+    side: "", notes: "",
     values, ...(drawing === undefined ? {} : { drawing }),
     ...(landxml_source == null ? {} : { landxml_source }),
   }] };

@@ -116,7 +116,7 @@ export default async function checkCalculatorEditing(execute) {
   await open("Guardrail");
   await verifyAsync("guardrail", `${active} .guardrail-results`, async () => {
     await projectName("Guardrail editor test");
-    await change(`${active} [name=route_location]`, "SR 8");
+    await change(`${active} [name=prepared_by]`, "Engineer");
     await change(`${active} [name=pdf_style]`, "2");
   }, () => change(`${active} [name=L2]`, ""), () => change(`${active} [name=L2]`, "11"),
   await js(`Boolean(${button("Save calculation PDF…", active)})`) ? "Save calculation PDF…" : "Download calculation PDF");

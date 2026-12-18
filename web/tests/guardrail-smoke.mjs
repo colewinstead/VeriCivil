@@ -142,7 +142,7 @@ app.whenReady().then(async () => {
   await change("clear_zone_criteria", "3r");
   await wait(current);
   await js("document.querySelector('.guardrail-project').open=true");
-  await change("route_location", "Synthetic browser acceptance");
+  await change("prepared_by", "Synthetic browser acceptance");
   await wait(current);
 
   await js(`${button("Add guardrail calculation")}.click()`);

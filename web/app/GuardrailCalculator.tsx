@@ -38,15 +38,19 @@ type Review = { signature: string; data?: Calculation; error?: string };
 const defaultInstallationName = "Bridge No. ";
 
 function installation(id: string, name: string, saved?: Section): Installation {
-  return { id, name, alignment: "", station: "", side: "", notes: "", ...saved,
-    values: { ...manifest.defaults, ...saved?.values as Partial<Values> },
+  const values = { ...manifest.defaults, ...saved?.values as Partial<Values> };
+  return { id, name, alignment: "", side: "", notes: "", ...saved,
+    station: typeof saved?.station === "string" ? saved.station : values.route_location,
+    values,
     drawing: { ...defaultDrawing, ...saved?.drawing as Partial<Drawing> },
     landxml_source: saved?.landxml_source as Landxml | undefined };
 }
 
 function initialInstallations(saved?: Section) {
   return saved?.version === 2
-    ? (saved.installations as Installation[]).map(item => installation(item.id, item.name, item))
+    ? (saved.installations as Installation[]).map(item => installation(item.id, item.name, {
+        ...item, station: item.station || (!item.alignment ? item.values.route_location : ""),
+      }))
     : [installation("guardrail-1", defaultInstallationName, saved ? {
         values: saved.values, drawing: saved.drawing, landxml_source: saved.landxml_source,
       } : undefined)];
@@ -279,7 +283,7 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
     return workspace ? { ...item.values,
       project: workspace.projectInfo.name || item.values.project,
       job_number: workspace.projectInfo.number || item.values.job_number,
-      route_location: [item.alignment, item.station, item.side, item.values.route_location].filter(Boolean).join(" · ").slice(0, 1000),
+      route_location: [item.alignment, item.station, item.side].filter(Boolean).join(" · ").slice(0, 1000),
     } : item.values;
   }
 
@@ -404,7 +408,9 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
       {(["alignment", "station", "notes"] as const).map(key => <label className="calculator-field" key={key}>
         <span>{{ alignment: "Alignment name", station: "Station / location", notes: "Notes" }[key]}</span>
         <input maxLength={key === "notes" ? 1000 : 100} value={active[key]} onChange={event => {
-          const value = event.target.value; editInstallation(item => ({ ...item, [key]: value }));
+          const value = event.target.value;
+          editInstallation(item => ({ ...item, [key]: value,
+            values: key === "station" ? { ...item.values, route_location: "" } : item.values }));
         }} />
       </label>)}
       <label className="calculator-field"><span>Roadway side</span><select value={active.side} onChange={event => {
@@ -499,8 +505,8 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
             <p className="calculator-help">3R applies to recoverable fill slopes on non-curbed rural non-freeways where Chapter 9 is infeasible. Supported design speeds are 30–65 mph. The starred 15-ft allowance requires project review and is not applied automatically.</p>
           )}
           <p className="calculator-help">{result ? <>LA used: <strong>{format(result.LA)} ft</strong> · L1: {format(result.L1)} ft · Terminal: {format(result.terminal)} ft</> : "Complete the active fields to calculate. Lengths are entered in decimal feet."}</p></section>
-          <details className="guardrail-project" open><summary>Project details <span>Optional · included in the PDF</span></summary><div className="calculator-fields">
-            {!workspace && field("project", "Project")}{field("route_location", "Route / location")}{!workspace && field("job_number", "Project Number")}
+          <details className="guardrail-project" open><summary>{workspace ? "Report details" : "Project details"} <span>Optional · included in the PDF</span></summary><div className="calculator-fields">
+            {!workspace && <>{field("project", "Project")}{field("route_location", "Route / location")}{field("job_number", "Project Number")}</>}
             {field("prepared_by", "Prepared by")}{field("checked_by", "Checked by")}{field("calculation_date", "Calculation date", undefined, { type: "date", hint: "Uses the generation date when blank." })}
           </div></details>
           <p className="calculator-help">Results update after you pause typing. Saving a project includes its inputs, selections, and PDF settings. Reopening validates and recalculates them.</p>
