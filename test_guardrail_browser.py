@@ -39,6 +39,31 @@ class GuardrailBrowserTests(unittest.TestCase):
         self.assertEqual(len(outputs), 2592)
         self.assertEqual(digest(outputs), FIXTURE["engineering"])
 
+    def test_project_pdf_includes_only_current_valid_installations(self):
+        values = {**service.DEFAULTS, "include_appendices": "no", "pdf_style": "1"}
+        rows = [
+            {"name": "Mainline west", "station": "12+00", "side": "LT", "status": "Calculated", "values": values},
+            {"name": "Ramp connection", "status": "Awaiting calculation", "values": values},
+            {"name": "Invalid median", "status": "Calculated", "values": {**values, "speed": ""}},
+        ]
+        combined = request("export_project_pdf", installations=rows)
+        pdf = PdfReader(BytesIO(combined["content"]))
+        summary = pdf.pages[0].extract_text()
+        self.assertIn("Mainline west", summary)
+        self.assertIn("12+00", summary)
+        self.assertIn("Required rail", summary)
+        self.assertIn("Excluded — Awaiting calculation", summary)
+        self.assertIn("Excluded — Needs review", summary)
+        sheets = " ".join(page.extract_text() for page in pdf.pages[1:])
+        self.assertIn("Mainline west", sheets)
+        self.assertNotIn("Ramp connection", sheets)
+        self.assertNotIn("Invalid median", sheets)
+        named = request("export_pdf", values, installation_name="Mainline west")
+        self.assertEqual(named["filename"], "guardrail-calculations-Mainline-west.pdf")
+        self.assertEqual(len(pdf.pages), 1 + len(PdfReader(BytesIO(named["content"])).pages))
+        with self.assertRaisesRegex(ValueError, "at least one valid"):
+            request("export_project_pdf", installations=rows[1:])
+
     def test_clearzone_and_divided_linked_manual_modes(self):
         from guardrail_engine import resolve_clear_zone
         for criteria, slope, selection, adt in itertools.product(("new_construction", "3r"), ("6:1_or_flatter", "5:1_to_4:1"),

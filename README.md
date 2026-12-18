@@ -13,7 +13,7 @@ Calculate superelevation transitions, review lane slopes and stationing, and pre
 | Tool | What you can do | Where to start |
 | --- | --- | --- |
 | **Superelevation Calculator** | Calculate roadway transitions, inspect lane slopes and cross sections, save projects, and export PDF, ORD CSV, and overlay DXF. | [Browser workspace](https://vericivil.com/calculators/superelevation) |
-| **Guardrail** | Calculate near/opposing lengths, save projects and generate PDFs with optional MDOT references. | [Free browser calculator](https://vericivil.com/calculators/guardrail) |
+| **Guardrail** | Calculate near-side and opposing lengths, manage multiple installations in one roadway project, and export individual or combined calculation PDFs. | [Free browser calculator](https://vericivil.com/calculators/guardrail) |
 | **Crushed Stone Base** | Estimate compacted base volume and order tonnage across multiple construction segments. | [Free calculator](https://vericivil.com/calculators/crushed-stone-base) |
 | **MDOT drainage** | Calculate SS-2A, SS-3/4, JB-1/2 and Structure Excavation quantities. Print schedules and export junction boxes and excavation to Excel. | [Free calculators and project formats](docs/MDOT_CALCULATORS.md) |
 | **Electron desktop preview** | Use the shared roadway workspace on Windows x64 with a bundled offline calculation and export runtime. Current desktop tools are free without account sign-in. | [Downloads](https://vericivil.com/downloads) · [Build guide](desktop/README.md) |

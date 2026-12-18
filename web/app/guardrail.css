@@ -58,3 +58,23 @@
   .guardrail-results, .guardrail-results th { font-size: .75rem; }
   .guardrail-results th, .guardrail-results td { padding: 12px 3px; }
 }
+
+.guardrail-installations-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 230px) minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+.guardrail-installations { border: 1px solid var(--line); padding: 14px; border-radius: 8px; }
+.guardrail-installations ul { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 6px; }
+.guardrail-installations button { width: 100%; min-height: 44px; }
+.guardrail-installations li button { display: grid; text-align: left; gap: 4px; overflow-wrap: anywhere; }
+.guardrail-installations li button[aria-current="true"] { border-color: var(--teal); }
+.guardrail-installations li span:empty { display: none; }
+.guardrail-installations li small { font-size: .75rem; color: var(--muted); }
+.guardrail-editor { min-width: 0; }
+.guardrail-editor > fieldset legend { padding-bottom: 10px; font-weight: 650; }
+
+@media (max-width: 850px) {
+  .guardrail-installations-layout, .guardrail-installations-layout .calculator-workspace { grid-template-columns: 1fr; }
+}

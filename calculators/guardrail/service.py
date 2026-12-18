@@ -127,6 +127,110 @@ def calculate(values):
             "source_commit": SOURCE["commit"], "limitations": LIMITATIONS}
 
 
+def _report_bytes(accepted, values, county):
+    from guardrail_pdf_files import appendix_manifest, write_report
+    from guardrail_report import report_payload
+
+    report = ReportModel(accepted, ReportStyle(int(values["pdf_style"])),
+                         datetime.now().strftime("%Y-%m-%d %H:%M"), county, "Project Number")
+    include = values["include_appendices"] == "yes"
+    if include and any(not Path(path).is_file() for _, _, path in appendix_manifest(report_payload(report))):
+        raise ValueError("A bundled MDOT reference is missing. Reload the calculator and try again.")
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "guardrail-calculations.pdf"
+        complete = write_report(str(path), report, auto_open=False, include_appendix=include)
+        if include and not complete:
+            raise ValueError("The PDF references could not be included. Try downloading again.")
+        return path.read_bytes()
+
+
+def _filename(prefix, name, extension):
+    cleaned = "".join(char if char.isascii() and char.isalnum() else "-" for char in name)
+    cleaned = "-".join(filter(None, cleaned.split("-")))[:80].strip("-")
+    return f"{prefix}-{cleaned}.{extension}" if cleaned else f"{prefix}.{extension}"
+
+
+def _identify_installation(values, name):
+    if isinstance(name, str) and name.strip():
+        values["route_location"] = " · ".join(filter(None, (name.strip(), values["route_location"])))[:1000]
+    return values
+
+
+def _project_report(payload, county):
+    from io import BytesIO
+    from textwrap import wrap
+
+    from pypdf import PdfWriter
+    from reportlab.lib.pagesizes import letter
+    from reportlab.pdfgen.canvas import Canvas
+
+    rows = payload.get("installations")
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 100:
+        raise ValueError("Select a project with 1 to 100 guardrail installations.")
+    entries = []
+    for raw in rows:
+        row = _object(raw, "Installation")
+        name = row.get("name")
+        location = [row.get(key, "") for key in ("alignment", "station", "side")]
+        status = row.get("status")
+        if (not isinstance(name, str) or not name.strip() or len(name) > 100 or
+                any(not isinstance(field, str) or len(field) > 1000 for field in location) or
+                status not in ("Calculated", "Awaiting calculation", "Needs review")):
+            raise ValueError("Invalid Guardrail installation.")
+        accepted = values = None
+        if status == "Calculated":
+            try:
+                values = _identify_installation(_values(row.get("values")), name)
+                accepted = snapshot(values)
+            except ValueError:
+                status = "Needs review"
+        entries.append((name, " · ".join(filter(None, location)), status, accepted, values))
+
+    if not any(accepted is not None for _, _, _, accepted, _ in entries):
+        raise ValueError("Calculate at least one valid installation before exporting a combined PDF.")
+
+    summary = BytesIO()
+    canvas = Canvas(summary, pagesize=letter)
+    canvas.setTitle("Guardrail Length of Need — Project Summary")
+
+    def header():
+        canvas.setFont("Helvetica-Bold", 16)
+        canvas.drawString(48, 744, "Guardrail Length of Need — Project Summary")
+        canvas.setFont("Helvetica", 10)
+        canvas.drawString(48, 722, "Lengths are per installation. They are not installed or pay-item quantities.")
+        return 696
+
+    y = header()
+    for index, (name, location, status, accepted, _) in enumerate(entries, 1):
+        lines = wrap(f"{index}. {name}" + (f" — {location}" if location else ""), width=90)
+        if y - (len(lines) + 2) * 14 < 48:
+            canvas.showPage()
+            y = header()
+        for line in lines:
+            canvas.drawString(48, y, line)
+            y -= 14
+            if y < 48:
+                canvas.showPage()
+                y = header()
+        if accepted is not None:
+            result = accepted.result.as_dict()
+            status = f"Valid · Required rail: near {result['B_required']:,.2f} ft / opposing {result['D_required']:,.2f} ft"
+        else:
+            status = f"Excluded — {status}"
+        canvas.drawString(62, y, status)
+        y -= 24
+    canvas.save()
+
+    writer = PdfWriter()
+    writer.append(BytesIO(summary.getvalue()))
+    for name, _, _, accepted, values in entries:
+        if accepted is not None:
+            writer.append(BytesIO(_report_bytes(accepted, values, county)), outline_item=name)
+    output = BytesIO()
+    writer.write(output)
+    return {"filename": "guardrail-project-calculations.pdf", "mime": "application/pdf", "content": output.getvalue()}
+
+
 def dispatch(operation, payload_json="{}"):
     payload = _object(json.loads(payload_json), "Request")
     if operation == "manifest":
@@ -143,7 +247,10 @@ def dispatch(operation, payload_json="{}"):
         drawing = _object(payload.get("drawing"), "Drawing settings")
         if drawing.get("mode") == "landxml":
             require_capability(access, Capability.LANDXML_WORKFLOWS)
-        return drawing_service.export_dxf(snapshot(_values(payload.get("values"))), drawing)
+        result = drawing_service.export_dxf(snapshot(_values(payload.get("values"))), drawing)
+        if isinstance(payload.get("installation_name"), str):
+            result["filename"] = _filename("guardrail-drawing", payload["installation_name"], "dxf")
+        return result
     if operation == "project_load":
         content = payload.get("content")
         if not isinstance(content, str) or len(content.encode("utf-8")) > MAX_PROJECT_BYTES:
@@ -159,6 +266,16 @@ def dispatch(operation, payload_json="{}"):
         result = calculate(values)
         return {"values": values, "calculation": result,
                 "engine_changed": project.get("source_commit") != SOURCE["commit"]}
+    if operation in {"export_pdf", "export_project_pdf"}:
+        county = payload.get("county", "")
+        if not isinstance(county, str):
+            raise ValueError("Invalid project county.")
+        if operation == "export_project_pdf":
+            return _project_report(payload, county)
+        name = payload.get("installation_name")
+        values = _identify_installation(_values(payload.get("values")), name)
+        return {"filename": _filename("guardrail-calculations", name if isinstance(name, str) else "", "pdf"),
+                "mime": "application/pdf", "content": _report_bytes(snapshot(values), values, county)}
     values = _values(payload.get("values"))
     if operation == "calculate":
         return calculate(values)
@@ -168,24 +285,6 @@ def dispatch(operation, payload_json="{}"):
                 "content": json.dumps({"format": "vericivil.guardrail", "version": 1,
                                        "engine_version": APP_VERSION, "source_commit": SOURCE["commit"],
                                        "values": values}, indent=2, allow_nan=False)}
-    if operation == "export_pdf":
-        from guardrail_pdf_files import appendix_manifest, write_report
-        from guardrail_report import report_payload
-
-        county = payload.get("county", "")
-        if not isinstance(county, str):
-            raise ValueError("Invalid project county.")
-        report = ReportModel(snapshot(values), ReportStyle(int(values["pdf_style"])),
-                             datetime.now().strftime("%Y-%m-%d %H:%M"), county, "Project Number")
-        include = values["include_appendices"] == "yes"
-        if include and any(not Path(path).is_file() for _, _, path in appendix_manifest(report_payload(report))):
-            raise ValueError("A bundled MDOT reference is missing. Reload the calculator and try again.")
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "guardrail-calculations.pdf"
-            complete = write_report(str(path), report, auto_open=False, include_appendix=include)
-            if include and not complete:
-                raise ValueError("The PDF references could not be included. Try downloading again.")
-            return {"filename": path.name, "mime": "application/pdf", "content": path.read_bytes()}
     raise ValueError(f"Unsupported Guardrail operation: {operation}")
 
 

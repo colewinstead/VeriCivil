@@ -10,6 +10,9 @@ const superelevation = { version: 7, vars: { alignment_review_required: true },
   landxml_source: { ...source, alignment_index: 2 } };
 const guardrail = { format: "vericivil.guardrail", version: 1, values: { adt: "6,000" },
   landxml_source: source, drawing: { alignment_index: 0, bridge_start: "10+00 R2", shared: true } };
+const legacyInstallation = { id: "guardrail-1", name: "Guardrail 1", alignment: "", station: "", side: "", notes: "" };
+const guardrailV2 = { format: "vericivil.guardrail", version: 2, active_id: legacyInstallation.id,
+  installations: [{ ...legacyInstallation, values: guardrail.values, drawing: guardrail.drawing, landxml_source: source }] };
 const crushed_stone_base = { version: 1, density: "1.6", waste: "3", segments: [{ id: 1, name: "Run 1" }] };
 
 test("portable projects deduplicate source text and preserve independent selections", async () => {
@@ -18,7 +21,7 @@ test("portable projects deduplicate source text and preserve independent selecti
   assert.equal(saved.split(content).length, 2);
   const loaded = await readProject(saved);
   assert.equal(loaded.active, "guardrail");
-  assert.deepEqual(loaded.sections, sections);
+  assert.deepEqual(loaded.sections, { ...sections, guardrail: guardrailV2 });
   assert.equal(loaded.legacy, false);
 
   const fromFreeBrowser = { ...loaded.sections, guardrail: { ...guardrail, values: { adt: "6,001" } } };
@@ -32,7 +35,8 @@ test("legacy files keep their own schemas and migrate without inheriting another
   assert.deepEqual(superProject, { sections: { superelevation }, active: "superelevation", legacy: true });
   const oldGuardrail = { format: "vericivil.guardrail", version: 1, values: { adt: "6000" } };
   const migrated = await readProject(JSON.stringify(oldGuardrail));
-  assert.deepEqual(migrated, { sections: { guardrail: oldGuardrail }, active: "guardrail", legacy: true });
+  assert.deepEqual(migrated, { sections: { guardrail: { ...guardrailV2,
+    installations: [{ ...legacyInstallation, values: oldGuardrail.values }] } }, active: "guardrail", legacy: true });
 });
 
 test("future, corrupt, foreign and incomplete projects fail before replacing the active project", async () => {
@@ -69,7 +73,7 @@ test("five MDOT input formats round-trip in a mixed project without touching pro
     if(input.schema==="jb1-project-v1") assert.equal(legacy.sections.junction.boxes[0].type,"JB-1");
     Object.assign(sections,legacy.sections);
     const restored=await readProject(writeProject(sections,legacy.active));
-    assert.deepEqual(restored.sections,sections);
+    assert.deepEqual(restored.sections,{ ...sections, guardrail: guardrailV2 });
     assert.equal(restored.active,legacy.active);
   }
   await assert.rejects(readProject(JSON.stringify({...inputs[1],inlets:[{}]})));
@@ -85,4 +89,27 @@ test("workspace version 9 preserves shared metadata and the selected calculator"
   assert.deepEqual(reopened.project, project);
   assert.equal(reopened.active, "guardrail");
   await assert.rejects(readProject(saved.replace('"001234/301000"', '1234')), /Invalid shared project information/);
+});
+
+
+test("Guardrail installations preserve their IDs, active record, and shared or separate drawings", async () => {
+  const ramp = "<LandXML>ramp</LandXML>";
+  const rampSource = { filename: "ramp.xml", content: ramp, sha256: createHash("sha256").update(ramp).digest("hex") };
+  const rows = [
+    guardrailV2.installations[0],
+    { ...legacyInstallation, id: "ramp", name: "Ramp", alignment: "Ramp E", station: "9+50", side: "RT",
+      notes: "Private drawing", values: { adt: "7000" }, drawing: { alignment_index: 1, bridge_start: "9+50" }, landxml_source: rampSource },
+    { ...legacyInstallation, id: "copy", name: "Mainline copy", values: { adt: "4000" }, landxml_source: source },
+    { ...legacyInstallation, id: "no-file", name: "Standalone", values: { adt: "2500" } },
+  ];
+  const section = { ...guardrailV2, active_id: "ramp", installations: rows };
+  const saved = writeProject({ superelevation, guardrail: section }, "guardrail");
+  const json = JSON.parse(saved);
+  assert.equal(Object.keys(json.landxml).length, 2);
+  assert.equal(saved.split(content).length, 2);
+  assert.deepEqual((await readProject(saved)).sections.guardrail, section);
+
+  delete json.landxml[rampSource.sha256];
+  await assert.rejects(readProject(JSON.stringify(json)), /Missing embedded/);
+  await assert.rejects(readProject(writeProject({ guardrail: { ...section, installations: [rows[0], rows[0]] } }, "guardrail")), /Invalid Guardrail/);
 });

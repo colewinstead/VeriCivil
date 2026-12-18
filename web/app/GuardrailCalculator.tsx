@@ -8,7 +8,7 @@ import { allows, CAPABILITIES, EMPTY_FREE_ENTITLEMENT, isLocalEntitlementDevelop
   type CommercialManifest } from "./entitlements";
 import type { DesktopHost } from "../lib/desktop";
 import type { ToolWorkspace } from "./CalculatorWorkspace";
-import type { Landxml } from "./workspace-project";
+import type { Landxml, Section } from "./workspace-project";
 import "./calculator-form.css";
 import "./guardrail.css";
 
@@ -29,6 +29,27 @@ type Inspection = { sha256: string; alignments: { index: number; name: string; l
 const defaultDrawing: Drawing = { mode: "standalone", bridge_length: "100", divided_layout: "outside",
   alignment_index: -1, bridge_start: "", bridge_end: "", shared: false };
 
+type Installation = {
+  id: string; name: string; alignment: string; station: string; side: string; notes: string;
+  values: Values; drawing: Drawing; landxml_source?: Landxml;
+};
+type Review = { signature: string; data?: Calculation; error?: string };
+
+function installation(id: string, name: string, saved?: Section): Installation {
+  return { id, name, alignment: "", station: "", side: "", notes: "", ...saved,
+    values: { ...manifest.defaults, ...saved?.values as Partial<Values> },
+    drawing: { ...defaultDrawing, ...saved?.drawing as Partial<Drawing> },
+    landxml_source: saved?.landxml_source as Landxml | undefined };
+}
+
+function initialInstallations(saved?: Section) {
+  return saved?.version === 2
+    ? (saved.installations as Installation[]).map(item => installation(item.id, item.name, item))
+    : [installation("guardrail-1", "Guardrail 1", saved ? {
+        values: saved.values, drawing: saved.drawing, landxml_source: saved.landxml_source,
+      } : undefined)];
+}
+
 function download(file: Download) {
   const url = URL.createObjectURL(new Blob([file.content as BlobPart], { type: file.mime }));
   const anchor = document.createElement("a");
@@ -48,33 +69,34 @@ function calculationSignature(values: Values) {
 const format = (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
 
 export default function GuardrailCalculator({ desktop, workspace }: { desktop?: DesktopHost; workspace?: ToolWorkspace } = {}) {
-  const [values, setValues] = useState<Values>(() => ({ ...manifest.defaults, ...workspace?.initial?.values as Partial<Values> }));
-  const [baseline, setBaseline] = useState(() => JSON.stringify(values));
-  const [drawing, setDrawing] = useState<Drawing>(() => ({ ...defaultDrawing, ...workspace?.initial?.drawing as Partial<Drawing> }));
-  const [drawingChanged, setDrawingChanged] = useState(false);
-  const [source, setSource] = useState<Landxml | undefined>(() => workspace?.initial?.landxml_source as Landxml | undefined);
-  const [inspection, setInspection] = useState<Inspection | null>(null);
+  const [installations, setInstallations] = useState(() => initialInstallations(workspace?.initial));
+  const [activeId, setActiveId] = useState(() => (workspace?.initial?.active_id as string) || installations[0].id);
+  const active = installations.find(item => item.id === activeId) ?? installations[0];
+  const { values, drawing, landxml_source: source } = active;
+  const [baseline, setBaseline] = useState(() => ({ installations, activeId }));
+  const [inspections, setInspections] = useState<Record<string, Inspection>>({});
+  const inspection = source && inspections[source.sha256];
   const [entitlement, setEntitlement] = useState(EMPTY_FREE_ENTITLEMENT);
   const [runtime, setRuntime] = useState<"loading" | "ready" | "error">("loading");
   const [status, setStatus] = useState("Loading the browser calculation engine…");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const [calculateNow, setCalculateNow] = useState(0);
   const [openPdf, setOpenPdf] = useState(true);
-  const [calculation, setCalculation] = useState<{ signature: string; attempt: number; data?: Calculation; error?: string }>();
+  const [reviews, setReviews] = useState<Record<string, Review>>({});
+  const reviewing = useRef(new Map<string, { signature: string }>());
   const worker = useRef<Worker | null>(null);
   const pending = useRef(new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>());
   const nextId = useRef(0);
-  const latest = useRef(values);
+  const latest = useRef(installations);
+  useEffect(() => { latest.current = installations; }, [installations]);
   const fileInput = useRef<HTMLInputElement>(null);
-  const signature = JSON.stringify(values);
-  const dirty = signature !== baseline || drawingChanged;
+  const dirty = installations !== baseline.installations || activeId !== baseline.activeId;
   const inputKey = calculationSignature(values);
-  const current = calculation?.signature === inputKey && calculation.attempt === calculateNow;
-  const displayed = runtime === "ready" ? calculation?.data : undefined;
+  const current = reviews[active.id]?.signature === inputKey;
+  const displayed = runtime === "ready" ? reviews[active.id]?.data : undefined;
   const result = current ? displayed : undefined;
-  const calculationError = current && calculation.error;
+  const calculationError = current && reviews[active.id]?.error;
   const updating = runtime === "ready" && !current;
   const divided = values.facility === "divided_highway";
   const clearzone = values.offset_source === "clearzone";
@@ -124,18 +146,31 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
     };
   }, []);
 
+  const calculateInstallation = useCallback((item: Installation, force = false) => {
+    const signature = calculationSignature(item.values);
+    const requests = reviewing.current;
+    if (!force && requests.get(item.id)?.signature === signature) return;
+    const token = { signature };
+    requests.set(item.id, token);
+    const accept = (review: Review) => {
+      const currentItem = latest.current.find(row => row.id === item.id);
+      if (requests.get(item.id) === token && currentItem && calculationSignature(currentItem.values) === signature) {
+        setReviews(previous => ({ ...previous, [item.id]: review }));
+      } else if (requests.get(item.id) === token) {
+        requests.delete(item.id);
+      }
+    };
+    void request<Calculation>("calculate", { values: JSON.parse(signature) })
+      .then(data => accept({ signature, data }), error => accept({ signature, error: error.message }));
+  }, [request]);
+
   useEffect(() => {
     if (runtime !== "ready") return;
-    let active = true;
     const timer = setTimeout(() => {
-      request<Calculation>("calculate", { values: JSON.parse(inputKey) }).then(data => {
-        if (active) setCalculation({ signature: inputKey, attempt: calculateNow, data });
-      }).catch(reason => {
-        if (active) setCalculation({ signature: inputKey, attempt: calculateNow, error: reason.message });
-      });
+      for (const item of installations) calculateInstallation(item);
     }, 350);
-    return () => { active = false; clearTimeout(timer); };
-  }, [request, runtime, inputKey, calculateNow]);
+    return () => clearTimeout(timer);
+  }, [calculateInstallation, runtime, installations]);
 
   useEffect(() => {
     if (!dirty || workspace) return;
@@ -185,47 +220,102 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
   useEffect(() => {
     if (!workspace) return;
     if (!dirty) { workspace.restoreInitial(); return; }
-    workspace.publish({ format: "vericivil.guardrail", version: 1, values, drawing,
-      source_commit: manifest.source_commit, engine_version: manifest.calculation_engine_version,
-      landxml_source: source ?? null }, dirty);
-  }, [workspace, dirty, values, drawing, source]);
+    workspace.publish({ format: "vericivil.guardrail", version: 2,
+      installations: installations.map(item => item.name.trim() ? item : { ...item, name: "Guardrail" }), active_id: activeId,
+      source_commit: manifest.source_commit, engine_version: manifest.calculation_engine_version }, dirty);
+  }, [workspace, dirty, installations, activeId]);
 
   const { onBusy } = workspace ?? {};
   useEffect(() => { onBusy?.(busy); }, [onBusy, busy]);
 
   useEffect(() => {
-    if (runtime !== "ready" || !source || !canImportXml || changedSource) return;
+    if (runtime !== "ready" || !source || inspection || !canImportXml || changedSource) return;
     let active = true;
     void request<Inspection>("inspect_landxml", { content: source.content, entitlement }).then(info => {
-      if (active && info.sha256 === source.sha256) setInspection(info);
+      if (active && info.sha256 === source.sha256) setInspections(previous => ({ ...previous, [info.sha256]: info }));
     }).catch(reason => { if (active) setError(reason.message); });
     return () => { active = false; };
-  }, [request, runtime, source, entitlement, canImportXml, changedSource]);
+  }, [request, runtime, source, inspection, entitlement, canImportXml, changedSource, activeId]);
 
-  function update(name: Field, value: string) {
-    const next = { ...latest.current, [name]: value };
-    latest.current = next; setValues(next); setError(""); setNotice("");
+  function editInstallation(edit: (item: Installation) => Installation) {
+    setInstallations(previous => previous.map(item => item.id === active.id ? edit(item) : item));
+    setError(""); setNotice("");
   }
 
-  async function exportFile(operation: "export_pdf" | "project_save" | "export_dxf") {
+  function update(name: Field, value: string) {
+    editInstallation(item => ({ ...item, values: { ...item.values, [name]: value } }));
+  }
+
+  function selectInstallation(id: string) {
+    setActiveId(id); setError(""); setNotice("");
+  }
+
+  function addInstallation(copy = false) {
+    if (installations.length >= 100) return;
+    let number = installations.length + 1;
+    while (installations.some(item => item.name === `Guardrail ${number}`)) number++;
+    const name = copy ? `${active.name.slice(0, 95)} copy` : `Guardrail ${number}`;
+    const id = crypto.randomUUID();
+    const next = installation(id, name, copy ? { ...active, id, name } : undefined);
+    setInstallations(previous => [...previous, next]);
+    selectInstallation(id);
+  }
+
+  function deleteInstallation() {
+    if (!window.confirm(`Delete "${active.name}" from this project?`)) return;
+    const remaining = installations.filter(item => item.id !== active.id);
+    if (!remaining.length) return;
+    reviewing.current.delete(active.id);
+    setReviews(previous => {
+      const next = { ...previous };
+      delete next[active.id];
+      return next;
+    });
+    setInstallations(remaining);
+    selectInstallation(remaining[Math.min(installations.indexOf(active), remaining.length - 1)].id);
+  }
+
+  function submittedValues(item: Installation) {
+    return workspace ? { ...item.values,
+      project: workspace.projectInfo.name || item.values.project,
+      job_number: workspace.projectInfo.number || item.values.job_number,
+      route_location: [item.alignment, item.station, item.side, item.values.route_location].filter(Boolean).join(" · ").slice(0, 1000),
+    } : item.values;
+  }
+
+  function reviewStatus(item: Installation) {
+    const review = reviews[item.id];
+    if (review?.signature !== calculationSignature(item.values)) return "Awaiting calculation";
+    return review.data ? "Calculated" : "Needs review";
+  }
+
+  const anyValid = installations.some(item => reviewStatus(item) === "Calculated");
+
+  async function exportFile(operation: "export_pdf" | "project_save" | "export_dxf" | "export_project_pdf") {
     if (operation === "project_save" && workspace) { await workspace.save(); return; }
-    if (!result || busy) return;
+    const combined = operation === "export_project_pdf";
+    if ((combined ? !anyValid : !result) || busy) return;
     if (operation === "export_dxf" && drawing.mode === "landxml" && (changedSource || !source || !inspection)) {
       setError("Review and select the LandXML alignment before exporting the overlay."); return;
     }
     setBusy(true); setError(""); setNotice("");
-    const submitted = latest.current;
+    const submitted = installations;
     try {
-      const file = await request<Download>(operation, { values: workspace && operation === "export_pdf" ? { ...submitted,
-        project: workspace.projectInfo.name, job_number: workspace.projectInfo.number } : submitted,
+      const file = await request<Download>(operation, {
+        ...(combined ? { installations: submitted.map(item => ({
+          name: item.name.trim() || "Guardrail", alignment: item.alignment, station: item.station, side: item.side,
+          status: reviewStatus(item), values: submittedValues(item),
+        })) } : { values: operation === "export_pdf" ? submittedValues(active) : values }),
+        installation_name: workspace ? active.name.trim() || "Guardrail" : undefined,
         county: workspace?.projectInfo.county, entitlement, drawing: {
-        ...drawing, content: source?.content, sha256: source?.sha256,
-      } });
+          ...drawing, content: source?.content, sha256: source?.sha256,
+        },
+      });
       if (latest.current !== submitted) throw new Error("Inputs changed. Review the current results and download again.");
       if (desktop && file.content instanceof Uint8Array) {
-        if (await desktop.saveFile(file.filename, file.content, false, operation === "export_pdf" && openPdf) === "cancelled") return;
+        if (await desktop.saveFile(file.filename, file.content, false, (operation === "export_pdf" || combined) && openPdf) === "cancelled") return;
       } else download(file);
-      if (operation === "project_save") setBaseline(JSON.stringify(submitted));
+      if (operation === "project_save") setBaseline({ installations: submitted, activeId });
       setNotice(operation === "project_save" ? "Project download started. Keep the JSON file to reopen these inputs."
         : operation === "export_dxf" ? "Review drawing coordinates and guardrail placement in CAD."
         : "Review the calculation sheet before use.");
@@ -235,21 +325,18 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
 
   async function selectSource(filename: string, content: string, shared: boolean) {
     if (source && !window.confirm("Replace the drawing alignment? Review the bridge stations and select the alignment again.")) return;
-    setBusy(true);
-    setError("");
+    setBusy(true); setError("");
     try {
       const info = await request<Inspection>("inspect_landxml", { content, entitlement });
-      setSource({ filename, content, sha256: info.sha256 });
-      setInspection(info);
-      setDrawing(previous => ({ ...previous, shared, alignment_index: -1 }));
-      setDrawingChanged(true);
+      setInspections(previous => ({ ...previous, [info.sha256]: info }));
+      editInstallation(item => ({ ...item, landxml_source: { filename, content, sha256: info.sha256 },
+        drawing: { ...item.drawing, shared, alignment_index: -1 } }));
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
     finally { setBusy(false); }
   }
 
   function editDrawing<K extends keyof Drawing>(field: K, value: Drawing[K]) {
-    setDrawing(previous => ({ ...previous, [field]: value }));
-    setDrawingChanged(true);
+    editInstallation(item => ({ ...item, drawing: { ...item.drawing, [field]: value } }));
   }
 
   async function openProject(file: File) {
@@ -258,9 +345,10 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
       if (file.size > 64 * 1024) throw new Error("Choose a Guardrail JSON project smaller than 64 KiB.");
       const loaded = await request<Loaded>("project_load", { content: await file.text() });
       if (dirty && !window.confirm("Replace your unsaved Guardrail inputs with this project?")) return;
-      const nextSignature = JSON.stringify(loaded.values);
-      latest.current = loaded.values; setValues(loaded.values); setBaseline(nextSignature);
-      setCalculation({ signature: calculationSignature(loaded.values), attempt: calculateNow, data: loaded.calculation });
+      const next = [installation(activeId, active.name, { values: loaded.values })];
+      reviewing.current.clear();
+      setInstallations(next); setBaseline({ installations: next, activeId });
+      setReviews({ [activeId]: { signature: calculationSignature(loaded.values), data: loaded.calculation } });
       setNotice(loaded.engine_changed ? "Project reopened and recalculated with the currently bundled engine. Its source revision differs from the saved project; review the results." : "Project reopened and recalculated. Saved result numbers are never reused.");
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not open this project. Your inputs are unchanged."); }
     finally { setBusy(false); if (fileInput.current) fileInput.current.value = ""; }
@@ -288,6 +376,43 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
       <button type="button" disabled={!result || runtime !== "ready" || busy} onClick={() => void exportFile("project_save")}>Save project…</button>
       <span>{dirty ? "Unsaved changes" : "Inputs unchanged"}</span><small>Engine {manifest.calculation_engine_version} · feet / mph</small>
     </div>}
+    <div className={workspace ? "guardrail-installations-layout" : undefined}>
+    {workspace && <aside className="guardrail-installations" aria-label="Guardrail installations">
+      <h2>Installations</h2>
+      <button type="button" disabled={busy || installations.length >= 100} onClick={() => addInstallation()}>Add guardrail calculation</button>
+      <ul>{installations.map(item => {
+        const status = reviewStatus(item);
+        const saved = status === "Calculated" ? reviews[item.id]?.data : undefined;
+        return <li key={item.id}><button type="button" aria-current={item.id === active.id} disabled={busy}
+          onClick={() => selectInstallation(item.id)}>
+          <strong>{item.name}</strong>
+          <span>{[item.alignment, item.station, item.side].filter(Boolean).join(" · ")}</span>
+          <small>{status}{saved && ` · Required rail: near ${format(saved.results.B_required)} ft / Opposing ${format(saved.results.D_required)} ft`}</small>
+        </button></li>;
+      })}</ul>
+      <button type="button" disabled={busy || runtime !== "ready" || !anyValid}
+        onClick={() => void exportFile("export_project_pdf")}>{desktop ? "Save combined PDF…" : "Download combined PDF"}</button>
+    </aside>}
+    <div className="guardrail-editor">
+    {workspace && <fieldset disabled={busy} className="guardrail-drawing-fields">
+      <legend>Installation details</legend>
+      <label className="calculator-field"><span>Installation name</span><input aria-label="Installation name" maxLength={100}
+        value={active.name} onChange={event => {
+          const name = event.target.value;
+          editInstallation(item => ({ ...item, name }));
+        }} onBlur={() => { if (!active.name.trim()) editInstallation(item => ({ ...item, name: "Guardrail" })); }} /></label>
+      {(["alignment", "station", "notes"] as const).map(key => <label className="calculator-field" key={key}>
+        <span>{{ alignment: "Alignment name", station: "Station / location", notes: "Notes" }[key]}</span>
+        <input maxLength={key === "notes" ? 1000 : 100} value={active[key]} onChange={event => {
+          const value = event.target.value; editInstallation(item => ({ ...item, [key]: value }));
+        }} />
+      </label>)}
+      <label className="calculator-field"><span>Roadway side</span><select value={active.side} onChange={event => {
+        const side = event.target.value; editInstallation(item => ({ ...item, side }));
+      }}><option value="">Unspecified</option><option value="LT">LT</option><option value="RT">RT</option></select></label>
+      <button type="button" disabled={installations.length >= 100} onClick={() => addInstallation(true)}>Duplicate installation</button>
+      <button type="button" disabled={installations.length < 2} onClick={deleteInstallation}>Delete installation</button>
+    </fieldset>}
     <details className="guardrail-drawing">
       <summary>DXF drawing (Beta){!canDraw && " · Pro"}</summary>
       {canDraw && <fieldset className="guardrail-drawing-fields" disabled={busy || runtime !== "ready"} aria-label="DXF drawing settings">
@@ -310,7 +435,12 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
               const shared = workspace.sharedSource!;
               void selectSource(shared.filename, shared.content, true);
             }}>Use project LandXML</button>}
-            {source && <p className="calculator-help">{source.filename}</p>}
+            {Array.from(new Map(installations.flatMap(item => item.landxml_source && item.landxml_source.sha256 !== source?.sha256
+              ? [[item.landxml_source.sha256, item.landxml_source] as const] : [])).values()).map(file =>
+              <button key={file.sha256} type="button" onClick={() => void selectSource(file.filename, file.content, false)}>Use {file.filename}</button>)}
+            {source && <><p className="calculator-help">{source.filename}</p><button type="button"
+              onClick={() => editInstallation(item => ({ ...item, landxml_source: undefined,
+                drawing: { ...item.drawing, mode: "standalone", shared: false, alignment_index: -1 } }))}>Remove LandXML</button></>}
             {changedSource && <p role="alert">Requires review. Select the updated project LandXML and confirm the bridge stations.</p>}
             {inspection && !changedSource && <>
               <label className="calculator-field"><span>Alignment</span><select value={drawing.alignment_index} onChange={event => editDrawing("alignment_index", Number(event.target.value))}>
@@ -394,12 +524,14 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
         <fieldset className="guardrail-pdf" disabled={busy}><legend>Calculation PDF</legend>
           {select("pdf_style", "Package content", [["1", "Summary calculation sheet"], ["2", "Detailed calculations"], ["3", "Complete calculation package"]])}
           <label className="guardrail-checkbox"><input type="checkbox" checked={values.include_appendices === "yes"} onChange={event => update("include_appendices", event.target.checked ? "yes" : "no")} /><span>Append MDOT reference documents<small>Roadway manual + {divided ? "GR-4" : "GR-4a"}, selected for this facility. {clearzone && threeR && "For 3R, obtain the Table 12-2-B source page separately."}</small></span></label>
-          <button type="button" disabled={runtime !== "ready" || busy} onClick={() => setCalculateNow(count => count + 1)}>Calculate</button>
+          <button type="button" disabled={runtime !== "ready" || busy} onClick={() => calculateInstallation(active, true)}>Calculate</button>
           <button type="button" className="primary" disabled={!result || runtime !== "ready" || busy} onClick={() => void exportFile("export_pdf")}>{desktop ? "Save calculation PDF…" : "Download calculation PDF"}</button>
           {desktop && <label><input type="checkbox" checked={openPdf} onChange={event => setOpenPdf(event.target.checked)} /> Open PDF after saving</label>}
         </fieldset>
         <section className="guardrail-method"><h3>Source &amp; applicability</h3><p>{manifest.references.TABLE_9_6_A}. {clearzone ? manifest.references[threeR ? "TABLE_12_2_B" : "TABLE_9_2_A"].replace(" (existing simplified transcription)", "") : "LA is entered directly."}</p></section>
       </aside>
+    </div>
+    </div>
     </div>
   </main>;
 }

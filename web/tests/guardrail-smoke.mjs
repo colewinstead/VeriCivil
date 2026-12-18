@@ -106,8 +106,8 @@ app.whenReady().then(async () => {
   await wait(current);
   const saved = await takeDownload("Save roadway project…");
   const document = JSON.parse(saved.toString());
-  assert.equal(document.calculators.guardrail.values.adt, "6,000");
-  assert.equal(document.calculators.guardrail.results, undefined);
+  assert.equal(document.calculators.guardrail.installations[0].values.adt, "6,000");
+  assert.equal(document.calculators.guardrail.installations[0].results, undefined);
   const pdf = await takeDownload("Download calculation PDF");
   assert.equal(pdf.subarray(0, 4).toString(), "%PDF");
   assert.ok(pdf.length > 100000, "Appendices must be downloaded with the report");
@@ -127,14 +127,15 @@ app.whenReady().then(async () => {
   assert.equal(await js("!!document.querySelector('.guardrail-results')"), true, "Changing criteria keeps the results table mounted");
   await wait("Array.from(document.querySelectorAll('.guardrail-inputs .calculator-help')).some(p=>p.textContent.includes('LA used: 14.0000 ft'))");
   const threeRSaved = await takeDownload("Save roadway project…");
-  assert.equal(JSON.parse(threeRSaved.toString()).calculators.guardrail.values.clear_zone_criteria, "3r");
+  assert.equal(JSON.parse(threeRSaved.toString()).calculators.guardrail.installations[0].values.clear_zone_criteria, "3r");
   await change("speed", "70");
   await wait("document.querySelector('.guardrail-error')?.textContent.includes('3R clear-zone lookup')");
   assert.equal(await js(`${button("Download calculation PDF")}.disabled`), true);
   await open(threeRSaved.toString());
   await wait(`document.querySelector('[name=clear_zone_criteria]').value === '3r' && ${current}`);
   writeFileSync(path.join(capture, "three-r-package.pdf"), await takeDownload("Download calculation PDF"));
-  const legacy = JSON.parse(saved.toString()).calculators.guardrail;
+  const prior = JSON.parse(saved.toString()).calculators.guardrail;
+  const legacy = { format: prior.format, version: 1, values: { ...prior.installations[0].values } };
   delete legacy.values.clear_zone_criteria;
   await open(JSON.stringify(legacy));
   await wait(`document.querySelector('[name=clear_zone_criteria]').value === 'new_construction' && ${current}`);
@@ -142,6 +143,30 @@ app.whenReady().then(async () => {
   await wait(current);
   await js("document.querySelector('.guardrail-project').open=true");
   await change("route_location", "Synthetic browser acceptance");
+  await wait(current);
+
+  await js(`${button("Add guardrail calculation")}.click()`);
+  await change("adt", "");
+  await wait("document.querySelector('.guardrail-installations li:last-child').textContent.includes('Needs review')");
+  assert.equal(await js(`${button("Download calculation PDF")}.disabled`), true);
+  const combined = await takeDownload("Download combined PDF");
+  assert.equal(combined.subarray(0, 4).toString(), "%PDF");
+  await js("document.querySelector('.guardrail-installations li:first-child button').click()");
+  assert.equal(await js("document.querySelector('[name=clear_zone_criteria]').value"), "3r");
+  await js(`${button("Duplicate installation")}.click()`);
+  await wait(current);
+  await change("adt", "7000");
+  await wait(current);
+  const multi = await takeDownload("Save roadway project…");
+  const section = JSON.parse(multi.toString()).calculators.guardrail;
+  assert.equal(section.installations.length, 3);
+  assert.equal(new Set(section.installations.map(item => item.id)).size, 3);
+  assert.deepEqual(section.installations.map(item => item.values.adt), [legacy.values.adt, "", "7000"]);
+  await open(multi.toString());
+  await wait("document.querySelectorAll('.guardrail-installations li').length === 3 && document.querySelector('[name=adt]').value === '7000'");
+  await js(`${button("Delete installation")}.click()`);
+  await wait("document.querySelectorAll('.guardrail-installations li').length === 2");
+  await js("document.querySelector('.guardrail-installations li:first-child button').click()");
   await wait(current);
 
   for (const [name, width] of [["desktop", 1440], ["mobile", 390]]) {
@@ -154,7 +179,7 @@ app.whenReady().then(async () => {
     writeFileSync(path.join(capture, `${name}.png`), (await window.capturePage()).toPNG());
     if (name === "desktop") {
       const box = await js("(() => {const r=document.querySelector('.guardrail-review').getBoundingClientRect();return {x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)}})()");
-      writeFileSync(path.join(root, "web/public/showcase/guardrail-results.png"), (await window.capturePage(box)).toPNG());
+      writeFileSync(path.join(capture, "guardrail-results.png"), (await window.capturePage(box)).toPNG());
     }
   }
   assert.deepEqual(errors, [], "No renderer errors");

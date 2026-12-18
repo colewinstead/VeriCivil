@@ -84,6 +84,33 @@ async function run() {
   }
   const { default: checkCalculatorEditing } = await import('../../web/tests/calculator-editing.mjs');
   await checkCalculatorEditing(js);
+  await click('Home');
+  await click('Guardrail');
+  await wait("document.querySelector('.guardrail-installations li')");
+  await click('Add guardrail calculation');
+  await wait("document.querySelectorAll('.guardrail-installations li').length === 2");
+  await js(`(() => {
+    const input = document.querySelector('.guardrail-editor [name=adt]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '7000');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await click('Guardrail 1');
+  assert.equal(await js("document.querySelector('.guardrail-editor [name=adt]').value"), '6000');
+  await click('Guardrail 2');
+  assert.equal(await js("document.querySelector('.guardrail-editor [name=adt]').value"), '7000');
+  const installationsFile = file;
+  dialog.showSaveDialog = async () => ({ filePath: installationsFile, canceled: false });
+  await click('Save roadway project…');
+  await wait("document.body.textContent.includes('Project saved.')");
+  const guardrail = JSON.parse(await readFile(installationsFile, 'utf8')).calculators.guardrail;
+  assert.equal(guardrail.version, 2);
+  assert.deepEqual(guardrail.installations.map(item => item.values.adt), ['6000', '7000']);
+  dialog.showOpenDialog = async () => ({ filePaths: [installationsFile], canceled: false });
+  await click('New project');
+  await wait("document.querySelector('.calculator-home')");
+  await click('Open roadway project…');
+  await wait("document.querySelectorAll('.guardrail-installations li').length === 2");
+  assert.equal(await js("document.querySelector('.guardrail-editor [name=adt]').value"), '7000');
   console.log(`${edition.productName} hidden workspace smoke passed.`);
 }
 
