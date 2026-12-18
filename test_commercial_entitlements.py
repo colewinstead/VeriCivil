@@ -92,7 +92,7 @@ class CommercialEntitlementTests(unittest.TestCase):
     def test_free_tdot_request_is_denied_without_fallback_or_payload_mutation(self):
         inputs = {
             **self.mdot_inputs(),
-            "criteria_profile": "tdot-rd11-2026-04-30",
+            "criteria_profile": "tdot-rd18-2026-10-30",
             "facility": "undivided",
             "area": "rural",
             "speed": "50",
@@ -111,7 +111,7 @@ class CommercialEntitlementTests(unittest.TestCase):
         )
         self.assertEqual(
             allowed["results"]["calculation_metadata"]["criteria"]["profile_id"],
-            "tdot-rd11-2026-04-30",
+            "tdot-rd18-2026-10-30",
         )
 
     def test_professional_dispatch_is_gated_before_file_processing(self):

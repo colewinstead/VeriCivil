@@ -53,7 +53,7 @@ class ReverseRadiusTests(unittest.TestCase):
         self.assertEqual(second["suggested_pair"]["radii_ft"], (3750, 3000))
 
     def test_midpoint_uses_one_passing_range_when_there_is_a_gap(self):
-        result = suggest_reverse_radii(inputs("tdot"), locked_first(distance_ft=487, reserve_ft=31))
+        result = suggest_reverse_radii(inputs("tdot"), locked_first(distance_ft=456, reserve_ft=31))
         wide, narrow = result["compatible_ranges"]["curve_2"]
         self.assertLess(wide["maximum_ft"], narrow["minimum_ft"])
         midpoint = (wide["minimum_ft"] + wide["maximum_ft"]) / 2
@@ -80,7 +80,7 @@ class ReverseRadiusTests(unittest.TestCase):
 
     def test_tdot_threshold_can_create_separate_passing_ranges(self):
         values = inputs("tdot")
-        result = suggest_reverse_radii(values, locked_first(distance_ft=487, reserve_ft=31, preferred_2=2710))
+        result = suggest_reverse_radii(values, locked_first(distance_ft=456, reserve_ft=31, preferred_2=2710))
         ranges = result["compatible_ranges"]["curve_2"]
         self.assertEqual(result["suggested_pair"]["radii_ft"], (3000, 2710))
         self.assertEqual([interval["minimum_ft"] for interval in ranges], [1480, 2710])
@@ -89,7 +89,7 @@ class ReverseRadiusTests(unittest.TestCase):
         for interval in ranges:
             for radius in map(float, interval["display_ft"]):
                 demand = required_reverse_tangent(values, 3000, radius)["independent_tangent_ft"]
-                self.assertGreaterEqual(487 - radius * math.tan(math.radians(5)), demand + 31)
+                self.assertGreaterEqual(456 - radius * math.tan(math.radians(5)), demand + 31)
 
     def test_aashto_placement_can_end_a_band_before_the_next_table_row(self):
         values = inputs("aashto", runoff_tangent_percent=100, circular_placement_basis="runoff")

@@ -507,17 +507,17 @@ freeReverseCurveProxy.destroy();
 assert.equal(freeReverseCurve.ok, false);
 assert.equal(freeReverseCurve.error.type, "EntitlementRequiredError");
 
-const tdotPayload = JSON.stringify({
+const tdotRequest = {
   entitlement: proEntitlement,
   inputs: {
-    criteria_profile: "tdot-rd11-2026-04-30",
-    pc: "10+00", pt: "20+00", speed: "50", radius: "2280",
+    criteria_profile: "tdot-rd18-2026-10-30",
+    pc: "10+00", pt: "20+00", speed: "60", radius: "1200",
     facility: "undivided", area: "rural", lane_width: "12",
     lanes_rotated: "2", normal_crown: "0.02", curve_direction: "left",
   },
-});
+};
 pyodide.globals.set("free_tdot_payload", JSON.stringify({
-  ...JSON.parse(tdotPayload),
+  ...tdotRequest,
   entitlement: freeEntitlement,
 }));
 const freeTdotProxy = pyodide.runPython(`super_service.dispatch_safe("calculate", free_tdot_payload)`);
@@ -526,17 +526,25 @@ freeTdotProxy.destroy();
 assert.equal(freeTdot.ok, false);
 assert.equal(freeTdot.error.type, "EntitlementRequiredError");
 
-pyodide.globals.set("tdot_payload", tdotPayload);
-const tdotProxy = pyodide.runPython(`super_service.dispatch("calculate", tdot_payload)`);
-const tdot = tdotProxy.toJs({ dict_converter: Object.fromEntries, create_proxies: false });
-tdotProxy.destroy();
-assert.equal(tdot.results.calculation_metadata.criteria.profile_id, "tdot-rd11-2026-04-30");
+const tdot = browser("calculate", tdotRequest);
+assert.deepEqual(tdot, native("calculate", tdotRequest));
+assert.equal(tdot.results.calculation_metadata.criteria.profile_id, "tdot-rd18-2026-10-30");
 assert.deepEqual(
   { e: tdot.results.e, Lr: tdot.results.Lr },
-  { e: 0.046, Lr: 110 },
+  { e: 0.08, Lr: 192 },
 );
 assert.ok(tdot.lanes.left.length > 0);
 assert.ok(tdot.lanes.right.length > 0);
+
+const tdotProject = browser("project_save", {
+  entitlement: proEntitlement,
+  project: { version: 7, vars: tdotRequest.inputs, last_results: tdot.results },
+});
+const restoredTdot = browser("project_load", {
+  entitlement: proEntitlement, content: tdotProject,
+}).project;
+assert.equal(restoredTdot.vars.criteria_profile, tdotRequest.inputs.criteria_profile);
+assert.equal(restoredTdot.last_results.Lr, 192);
 
 const landxmlPayload = JSON.stringify({
   entitlement: proEntitlement,

@@ -52,7 +52,7 @@ class CrossSectionTests(unittest.TestCase):
                     "case_ii": {side: {"speed": 65, "radius": 3000, "lane_count": 4, "lane_width": 12, "pivot_offset": offset, "initial_slope": slope, "runoff_tangent_percent": 70}
                                 for side, offset, slope in (("left", -20, -.02), ("right", 20, .02))}}
             self.assert_preview_frames([{"results": super_service.calculate_curve(case)["results"], "meta": {"curve_direction": direction}}])
-        for profile in ("mdot-rdsd-2026-04-22", "tdot-rd11-2026-04-30"):
+        for profile in ("mdot-rdsd-2026-04-22", "tdot-rd18-2026-10-30"):
             result = super_service.calculate_curve({"criteria_profile": profile, "pc": "1000", "pt": "2000", "speed": "45", "radius": "1200", "facility": "undivided" if profile.startswith("tdot") else "centerline"})["results"]
             self.assert_preview_frames([{"results": result}])
         result = self.result()
@@ -113,7 +113,7 @@ class CrossSectionTests(unittest.TestCase):
         self.assertEqual(section["pivot"]["x"], 0)
 
     def test_legacy_mdot_and_tdot_are_explicit_schematics(self):
-        for profile in ("mdot-rdsd-2026-04-22", "tdot-rd11-2026-04-30"):
+        for profile in ("mdot-rdsd-2026-04-22", "tdot-rd18-2026-10-30"):
             result = super_service.calculate_curve({"criteria_profile": profile, "pc": "1000", "pt": "2000", "speed": "45", "radius": "1200", "facility": "undivided" if profile.startswith("tdot") else "centerline"})["results"]
             section = self.inspect(result, result["full_super_ft"])
             self.assertEqual(section["mode"], "schematic")
