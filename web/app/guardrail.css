@@ -73,7 +73,7 @@
 .guardrail-installations li span:empty { display: none; }
 .guardrail-installations li small { font-size: .75rem; color: var(--muted); }
 .guardrail-editor { min-width: 0; }
-.guardrail-editor > fieldset legend { padding-bottom: 10px; font-weight: 650; }
+.guardrail-editor > fieldset legend { padding-bottom: 10px; font-size: 1.1rem; font-weight: 650; }
 
 @media (max-width: 850px) {
   .guardrail-installations-layout, .guardrail-installations-layout .calculator-workspace { grid-template-columns: 1fr; }

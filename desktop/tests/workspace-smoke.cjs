@@ -94,9 +94,12 @@ async function run() {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '7000');
     input.dispatchEvent(new Event('input', { bubbles: true }));
   })()`);
-  await click('Guardrail 1');
+  assert.equal(await js("document.querySelector('[aria-label=\"Installation name\"]').value"), "Bridge No. ");
+  assert.equal(await js("getComputedStyle(document.querySelector('.guardrail-editor > fieldset > legend')).fontSize"),
+    await js("getComputedStyle(document.querySelector('.guardrail-inputs h2')).fontSize"));
+  await js("document.querySelector('.guardrail-installations li:first-child button').click()");
   assert.equal(await js("document.querySelector('.guardrail-editor [name=adt]').value"), '6000');
-  await click('Guardrail 2');
+  await js("document.querySelector('.guardrail-installations li:nth-child(2) button').click()");
   assert.equal(await js("document.querySelector('.guardrail-editor [name=adt]').value"), '7000');
   const installationsFile = file;
   dialog.showSaveDialog = async () => ({ filePath: installationsFile, canceled: false });

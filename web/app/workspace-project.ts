@@ -134,7 +134,7 @@ function checkSection(tool: Tool, section: unknown, guardrailFields?: string[]):
             typeof row.name !== "string" || !row.name.trim() || row.name.length > 100 ||
             !["alignment", "station", "side", "notes"].every(key =>
               typeof row[key] === "string" && (row[key] as string).length <= 1000) ||
-            !["", "LT", "RT"].includes(row.side as string)) ||
+            !["", "LT", "RT", "Both sides"].includes(row.side as string)) ||
           new Set(rows.map(row => row.id)).size !== rows.length ||
           !rows.some(row => row.id === section.active_id)) {
         throw new Error("Invalid Guardrail installations or selection.");

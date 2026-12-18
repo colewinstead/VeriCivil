@@ -97,7 +97,7 @@ test("Guardrail installations preserve their IDs, active record, and shared or s
   const rampSource = { filename: "ramp.xml", content: ramp, sha256: createHash("sha256").update(ramp).digest("hex") };
   const rows = [
     guardrailV2.installations[0],
-    { ...legacyInstallation, id: "ramp", name: "Ramp", alignment: "Ramp E", station: "9+50", side: "RT",
+    { ...legacyInstallation, id: "ramp", name: "Ramp", alignment: "Ramp E", station: "9+50", side: "Both sides",
       notes: "Private drawing", values: { adt: "7000" }, drawing: { alignment_index: 1, bridge_start: "9+50" }, landxml_source: rampSource },
     { ...legacyInstallation, id: "copy", name: "Mainline copy", values: { adt: "4000" }, landxml_source: source },
     { ...legacyInstallation, id: "no-file", name: "Standalone", values: { adt: "2500" } },

@@ -35,6 +35,8 @@ type Installation = {
 };
 type Review = { signature: string; data?: Calculation; error?: string };
 
+const defaultInstallationName = "Bridge No. ";
+
 function installation(id: string, name: string, saved?: Section): Installation {
   return { id, name, alignment: "", station: "", side: "", notes: "", ...saved,
     values: { ...manifest.defaults, ...saved?.values as Partial<Values> },
@@ -45,7 +47,7 @@ function installation(id: string, name: string, saved?: Section): Installation {
 function initialInstallations(saved?: Section) {
   return saved?.version === 2
     ? (saved.installations as Installation[]).map(item => installation(item.id, item.name, item))
-    : [installation("guardrail-1", "Guardrail 1", saved ? {
+    : [installation("guardrail-1", defaultInstallationName, saved ? {
         values: saved.values, drawing: saved.drawing, landxml_source: saved.landxml_source,
       } : undefined)];
 }
@@ -221,7 +223,7 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
     if (!workspace) return;
     if (!dirty) { workspace.restoreInitial(); return; }
     workspace.publish({ format: "vericivil.guardrail", version: 2,
-      installations: installations.map(item => item.name.trim() ? item : { ...item, name: "Guardrail" }), active_id: activeId,
+      installations: installations.map(item => item.name.trim() ? item : { ...item, name: defaultInstallationName }), active_id: activeId,
       source_commit: manifest.source_commit, engine_version: manifest.calculation_engine_version }, dirty);
   }, [workspace, dirty, installations, activeId]);
 
@@ -252,9 +254,7 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
 
   function addInstallation(copy = false) {
     if (installations.length >= 100) return;
-    let number = installations.length + 1;
-    while (installations.some(item => item.name === `Guardrail ${number}`)) number++;
-    const name = copy ? `${active.name.slice(0, 95)} copy` : `Guardrail ${number}`;
+    const name = copy ? `${active.name.slice(0, 95)} copy` : defaultInstallationName;
     const id = crypto.randomUUID();
     const next = installation(id, name, copy ? { ...active, id, name } : undefined);
     setInstallations(previous => [...previous, next]);
@@ -400,7 +400,7 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
         value={active.name} onChange={event => {
           const name = event.target.value;
           editInstallation(item => ({ ...item, name }));
-        }} onBlur={() => { if (!active.name.trim()) editInstallation(item => ({ ...item, name: "Guardrail" })); }} /></label>
+        }} onBlur={() => { if (!active.name.trim()) editInstallation(item => ({ ...item, name: defaultInstallationName })); }} /></label>
       {(["alignment", "station", "notes"] as const).map(key => <label className="calculator-field" key={key}>
         <span>{{ alignment: "Alignment name", station: "Station / location", notes: "Notes" }[key]}</span>
         <input maxLength={key === "notes" ? 1000 : 100} value={active[key]} onChange={event => {
@@ -409,7 +409,7 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
       </label>)}
       <label className="calculator-field"><span>Roadway side</span><select value={active.side} onChange={event => {
         const side = event.target.value; editInstallation(item => ({ ...item, side }));
-      }}><option value="">Unspecified</option><option value="LT">LT</option><option value="RT">RT</option></select></label>
+      }}><option value="">Unspecified</option><option value="LT">LT</option><option value="RT">RT</option><option value="Both sides">Both sides</option></select></label>
       <button type="button" disabled={installations.length >= 100} onClick={() => addInstallation(true)}>Duplicate installation</button>
       <button type="button" disabled={installations.length < 2} onClick={deleteInstallation}>Delete installation</button>
     </fieldset>}
