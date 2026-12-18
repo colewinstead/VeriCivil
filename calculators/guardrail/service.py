@@ -128,17 +128,18 @@ def calculate(values):
 
 
 def _report_bytes(accepted, values, county, *, include_appendices=None):
-    from guardrail_pdf_files import appendix_manifest, write_report
+    from guardrail_pdf_files import appendix_manifest, write_calc_pdf
     from guardrail_report import report_payload
 
     report = ReportModel(accepted, ReportStyle(int(values["pdf_style"])),
                          datetime.now().strftime("%Y-%m-%d %H:%M"), county, "Project Number")
     include = values["include_appendices"] == "yes" if include_appendices is None else include_appendices
-    if include and any(not Path(path).is_file() for _, _, path in appendix_manifest(report_payload(report))):
+    pdf_data = {**report_payload(report), "__emphasize_project_metadata": True}
+    if include and any(not Path(path).is_file() for _, _, path in appendix_manifest(pdf_data)):
         raise ValueError("A bundled MDOT reference is missing. Reload the calculator and try again.")
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "guardrail-calculations.pdf"
-        complete = write_report(str(path), report, auto_open=False, include_appendix=include)
+        complete = write_calc_pdf(str(path), pdf_data, include_appendix=include)
         if include and not complete:
             raise ValueError("The PDF references could not be included. Try downloading again.")
         return path.read_bytes()

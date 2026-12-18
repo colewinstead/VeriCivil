@@ -178,8 +178,10 @@ def generate_pdf_calc_sheet(pdf_path: str, data: dict) -> None:
         return Paragraph(title, styles["SectionHeading"])
 
     def metadata_table():
+        emphasized = data.get("__emphasize_project_metadata", False)
+
         def meta(text):
-            return p(text, "ProjectMetadata")
+            return p(text, "ProjectMetadata" if emphasized else "BodySmall")
 
         rows = [
             [meta("<b>Project</b>"), meta(value("Project")), meta(f"<b>{value('Project Number Label', 'Job Number')}</b>"), meta(value("Job Number"))],
@@ -188,7 +190,8 @@ def generate_pdf_calc_sheet(pdf_path: str, data: dict) -> None:
         ]
         if data.get("County"):
             rows.append([meta("<b>County</b>"), meta(value("County")), "", ""])
-        table = Table(rows, colWidths=[1.02 * inch, 2.36 * inch, 1.22 * inch, 1.78 * inch])
+        widths = (1.02, 2.36, 1.22, 1.78) if emphasized else (0.95, 2.35, 1.08, 2.0)
+        table = Table(rows, colWidths=[width * inch for width in widths])
         table.setStyle(TableStyle([
             ("GRID", (0, 0), (-1, -1), 0.5, medium_gray),
             ("BACKGROUND", (0, 0), (0, -1), light_gray),

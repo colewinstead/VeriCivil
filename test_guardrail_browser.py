@@ -86,6 +86,13 @@ class GuardrailBrowserTests(unittest.TestCase):
         for page in pages[:4]:
             self.assertIn("SR 49 Widening", page)
             self.assertIn("12345", page)
+        metadata_styles = []
+        def visit(text, _cm, _tm, font, size):
+            if text.strip() == "SR 49 Widening" and font:
+                metadata_styles.append((font.get("/BaseFont"), size))
+
+        PdfReader(BytesIO(result["content"])).pages[1].extract_text(visitor_text=visit)
+        self.assertIn(("/Helvetica-Bold", 10), metadata_styles)
         self.assertIn("Bridge No. 103", pages[3])
         self.assertIn("APPENDIX A MDOT Roadway Design Manual Reference", pages[4])
         for title in ("MDOT Roadway Design Manual Reference", "MDOT Standard Plan GR-4a", "MDOT Standard Plan GR-4"):
