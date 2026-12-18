@@ -132,9 +132,8 @@ function checkSection(tool: Tool, section: unknown, guardrailFields?: string[]):
       if (!Array.isArray(rows) || rows.length === 0 || rows.length > 100 ||
           rows.some(row => !object(row) || !validInputs(row) || typeof row.id !== "string" || !row.id ||
             typeof row.name !== "string" || !row.name.trim() || row.name.length > 100 ||
-            !["alignment", "station", "side", "notes"].every(key =>
-              typeof row[key] === "string" && (row[key] as string).length <= 1000) ||
-            !["", "LT", "RT", "Both sides"].includes(row.side as string)) ||
+            !["alignment", "station", "notes"].every(key =>
+              typeof row[key] === "string" && (row[key] as string).length <= 1000)) ||
           new Set(rows.map(row => row.id)).size !== rows.length ||
           !rows.some(row => row.id === section.active_id)) {
         throw new Error("Invalid Guardrail installations or selection.");
@@ -156,7 +155,7 @@ function migrateGuardrail(section: Section): Section {
   return { ...metadata, version: 2, active_id: "guardrail-1", installations: [{
     id: "guardrail-1", name: "Guardrail 1", alignment: "",
     station: object(values) && typeof values.route_location === "string" ? values.route_location : "",
-    side: "", notes: "",
+    notes: "",
     values, ...(drawing === undefined ? {} : { drawing }),
     ...(landxml_source == null ? {} : { landxml_source }),
   }] };
@@ -247,7 +246,11 @@ export async function readProject(content: string, guardrailFields?: string[]):
     checkSection(tool, raw, guardrailFields);
     if (tool === "guardrail" && raw.version === 2) {
       const rows = [];
-      for (const item of raw.installations as Section[]) rows.push(await restoreSource(item));
+      for (const item of raw.installations as Section[]) {
+        const installation = { ...await restoreSource(item) };
+        delete installation.side;
+        rows.push(installation);
+      }
       sections[tool] = { ...raw, installations: rows };
     } else {
       const restored = await restoreSource(raw);

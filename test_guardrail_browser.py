@@ -42,20 +42,27 @@ class GuardrailBrowserTests(unittest.TestCase):
     def test_project_pdf_includes_only_current_valid_installations(self):
         values = {**service.DEFAULTS, "include_appendices": "no", "pdf_style": "1"}
         rows = [
-            {"name": "Mainline west", "station": "12+00", "side": "LT", "status": "Calculated", "values": values},
+            {"name": "Mainline west", "station": "12+00", "side": "Both sides", "status": "Calculated", "values": values},
             {"name": "Ramp connection", "status": "Awaiting calculation", "values": values},
             {"name": "Invalid median", "status": "Calculated", "values": {**values, "speed": ""}},
         ]
         combined = request("export_project_pdf", installations=rows)
         pdf = PdfReader(BytesIO(combined["content"]))
-        summary = pdf.pages[0].extract_text()
+        summary = " ".join(pdf.pages[0].extract_text().split())
         self.assertIn("Mainline west", summary)
         self.assertIn("12+00", summary)
-        self.assertIn("Required rail", summary)
+        self.assertIn("Final design outputs by installation", summary)
+        for label in ("A - Near Side", "B - Near Rail", "C - Opposing Side", "D - Opposing Rail"):
+            self.assertIn(label, summary)
+        for length in ("130.6458", "87.5000", "55.6458", "12.5000"):
+            self.assertIn(length, summary)
+        self.assertNotIn("84.8693", summary)
+        self.assertNotIn("Both sides", summary)
         self.assertIn("Awaiting calculation", summary)
         self.assertIn("Needs review", summary)
         sheets = " ".join(page.extract_text() for page in pdf.pages[1:])
         self.assertIn("Mainline west", sheets)
+        self.assertNotIn("Both sides", sheets)
         self.assertNotIn("Ramp connection", sheets)
         self.assertNotIn("Invalid median", sheets)
         named = request("export_pdf", values, installation_name="Mainline west")

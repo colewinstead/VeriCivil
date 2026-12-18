@@ -175,7 +175,7 @@ def _project_report(payload, county):
     for raw in rows:
         row = _object(raw, "Installation")
         name = row.get("name")
-        location = [row.get(key, "") for key in ("alignment", "station", "side")]
+        location = [row.get(key, "") for key in ("alignment", "station")]
         status = row.get("status")
         if (not isinstance(name, str) or not name.strip() or len(name) > 100 or
                 any(not isinstance(field, str) or len(field) > 1000 for field in location) or
@@ -200,7 +200,7 @@ def _project_report(payload, county):
     summary_rows = []
     for name, location, status, accepted, _ in entries:
         result = accepted.result.as_dict() if accepted is not None else None
-        lengths = (result["B_required"], result["D_required"]) if result is not None else None
+        lengths = tuple(result[key] for key in ("A", "B", "C", "D")) if result is not None else None
         summary_rows.append((name, location, status, lengths))
     summary = BytesIO()
     generate_project_summary(summary, project, project_number, county, summary_rows)

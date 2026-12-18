@@ -5,6 +5,9 @@ from guardrail_design import INCR_GUARDRAIL_FT
 from guardrail_models import ReportModel
 from guardrail_report import report_payload, validate_pdf_numbers
 
+FINAL_OUTPUT_LABELS = ("A - Near Side", "B - Near Rail", "C - Opposing Side", "D - Opposing Rail")
+
+
 def generate_pdf_calc_sheet(pdf_path: str, data: dict) -> None:
     """Create a formal, four-decimal-place engineering calculation package."""
     validate_pdf_numbers(data)
@@ -227,15 +230,11 @@ def generate_pdf_calc_sheet(pdf_path: str, data: dict) -> None:
         return table
 
     def output_boxes():
-        entries = [
-            ("A - Near Side", value("A (near) (ft)")),
-            ("B - Near Rail", value("B (near) (ft)")),
-            ("C - Opposing Side", value("C (opp) (ft)")),
-            ("D - Opposing Rail", value("D (opp) (ft)")),
-        ]
         cells = [
-            [p(label, "ResultLabel") for label, _ in entries],
-            [p(f"{result} ft", "ResultValue") for _, result in entries],
+            [p(label, "ResultLabel") for label in FINAL_OUTPUT_LABELS],
+            [p(f"{value(key)} ft", "ResultValue") for key in (
+                "A (near) (ft)", "B (near) (ft)", "C (opp) (ft)", "D (opp) (ft)",
+            )],
         ]
         table = Table(cells, colWidths=[1.6 * inch] * 4, rowHeights=[0.27 * inch, 0.43 * inch])
         table.setStyle(TableStyle([
@@ -463,7 +462,8 @@ def generate_project_summary(output, project, project_number, county, installati
     small = ParagraphStyle("SummarySmall", parent=body, textColor=muted, fontSize=8.5)
     meta = ParagraphStyle("SummaryMetadata", parent=body, fontName="Helvetica-Bold", fontSize=10, leading=13)
     header = ParagraphStyle("SummaryTableHeader", parent=body, fontName="Helvetica-Bold", textColor=colors.white)
-    number = ParagraphStyle("SummaryLength", parent=meta, alignment=2, textColor=navy)
+    numeric_header = ParagraphStyle("SummaryNumericHeader", parent=header, fontSize=8.5, alignment=2)
+    number = ParagraphStyle("SummaryLength", parent=meta, fontSize=9, alignment=2, textColor=navy)
     doc = SimpleDocTemplate(output, pagesize=letter, leftMargin=40, rightMargin=40,
                             topMargin=40, bottomMargin=44, title="Guardrail Length of Need - Project Summary")
 
@@ -483,15 +483,17 @@ def generate_project_summary(output, project, project_number, county, installati
         *([("SPAN", (1, 1), (-1, 1))] if county else []),
     ]))
 
-    rows = [[text(label, header) for label in ("Installation", "Calculation status", "Near side (ft)", "Opposing (ft)")]]
+    rows = [[text("Installation", header), text("Status", header),
+             *(Paragraph("<br/>".join(escape(part) for part in label.rsplit(" ", 1)), numeric_header)
+               for label in FINAL_OUTPUT_LABELS)]]
     for name, location, status, lengths in installations:
         identity = [Paragraph(f"<b>{escape(name)}</b>", body)]
         if location:
             identity.append(text(location, small))
         state = text("Valid") if lengths is not None else Paragraph(f"<b>Excluded</b><br/>{escape(status)}", small)
-        measurements = [text(f"{value:,.2f}", number) for value in lengths] if lengths is not None else [text("—", number)] * 2
+        measurements = [text(f"{value:,.4f}", number) for value in lengths] if lengths is not None else [text("-", number)] * len(FINAL_OUTPUT_LABELS)
         rows.append([identity, state, *measurements])
-    schedule = Table(rows, colWidths=[240, 116, 88, 88], repeatRows=1, splitInRow=1)
+    schedule = Table(rows, colWidths=[148, 96, 72, 72, 72, 72], repeatRows=1, splitInRow=1)
     schedule.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), navy), ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, blue]),
         ("LINEBELOW", (0, 1), (-1, -1), 0.5, border), ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -512,7 +514,7 @@ def generate_project_summary(output, project, project_number, county, installati
     doc.build([
         text("GUARDRAIL LENGTH-OF-NEED CALCULATIONS", title), Spacer(1, 4),
         text("Project summary", subtitle), Spacer(1, 12), info, Spacer(1, 20),
-        text("Required rail by installation", subtitle), Spacer(1, 5),
-        text("Calculated lengths are shown by installation. Installed lengths and pay-item quantities are separate.", small),
+        text("Final design outputs by installation", subtitle), Spacer(1, 5),
+        text("Calculated lengths are in feet. Installed lengths and pay-item quantities are separate.", small),
         Spacer(1, 8), schedule,
     ], onFirstPage=footer, onLaterPages=footer)

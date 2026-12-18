@@ -10,7 +10,7 @@ const superelevation = { version: 7, vars: { alignment_review_required: true },
   landxml_source: { ...source, alignment_index: 2 } };
 const guardrail = { format: "vericivil.guardrail", version: 1, values: { adt: "6,000" },
   landxml_source: source, drawing: { alignment_index: 0, bridge_start: "10+00 R2", shared: true } };
-const legacyInstallation = { id: "guardrail-1", name: "Guardrail 1", alignment: "", station: "", side: "", notes: "" };
+const legacyInstallation = { id: "guardrail-1", name: "Guardrail 1", alignment: "", station: "", notes: "" };
 const guardrailV2 = { format: "vericivil.guardrail", version: 2, active_id: legacyInstallation.id,
   installations: [{ ...legacyInstallation, values: guardrail.values, drawing: guardrail.drawing, landxml_source: source }] };
 const crushed_stone_base = { version: 1, density: "1.6", waste: "3", segments: [{ id: 1, name: "Run 1" }] };
@@ -97,7 +97,7 @@ test("Guardrail installations preserve their IDs, active record, and shared or s
   const rampSource = { filename: "ramp.xml", content: ramp, sha256: createHash("sha256").update(ramp).digest("hex") };
   const rows = [
     guardrailV2.installations[0],
-    { ...legacyInstallation, id: "ramp", name: "Ramp", alignment: "Ramp E", station: "9+50", side: "Both sides",
+    { ...legacyInstallation, id: "ramp", name: "Ramp", alignment: "Ramp E", station: "9+50",
       notes: "Private drawing", values: { adt: "7000" }, drawing: { alignment_index: 1, bridge_start: "9+50" }, landxml_source: rampSource },
     { ...legacyInstallation, id: "copy", name: "Mainline copy", values: { adt: "4000" }, landxml_source: source },
     { ...legacyInstallation, id: "no-file", name: "Standalone", values: { adt: "2500" } },
@@ -108,6 +108,8 @@ test("Guardrail installations preserve their IDs, active record, and shared or s
   assert.equal(Object.keys(json.landxml).length, 2);
   assert.equal(saved.split(content).length, 2);
   assert.deepEqual((await readProject(saved)).sections.guardrail, section);
+  json.calculators.guardrail.installations[1].side = "Both sides";
+  assert.deepEqual((await readProject(JSON.stringify(json))).sections.guardrail, section);
 
   delete json.landxml[rampSource.sha256];
   await assert.rejects(readProject(JSON.stringify(json)), /Missing embedded/);

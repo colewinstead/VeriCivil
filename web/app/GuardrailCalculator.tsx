@@ -30,7 +30,7 @@ const defaultDrawing: Drawing = { mode: "standalone", bridge_length: "100", divi
   alignment_index: -1, bridge_start: "", bridge_end: "", shared: false };
 
 type Installation = {
-  id: string; name: string; alignment: string; station: string; side: string; notes: string;
+  id: string; name: string; alignment: string; station: string; notes: string;
   values: Values; drawing: Drawing; landxml_source?: Landxml;
 };
 type Review = { signature: string; data?: Calculation; error?: string };
@@ -39,7 +39,7 @@ const defaultInstallationName = "Bridge No. ";
 
 function installation(id: string, name: string, saved?: Section): Installation {
   const values = { ...manifest.defaults, ...saved?.values as Partial<Values> };
-  return { id, name, alignment: "", side: "", notes: "", ...saved,
+  return { id, name, alignment: "", notes: "", ...saved,
     station: typeof saved?.station === "string" ? saved.station : values.route_location,
     values,
     drawing: { ...defaultDrawing, ...saved?.drawing as Partial<Drawing> },
@@ -283,7 +283,7 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
     return workspace ? { ...item.values,
       project: workspace.projectInfo.name || item.values.project,
       job_number: workspace.projectInfo.number || item.values.job_number,
-      route_location: [item.alignment, item.station, item.side].filter(Boolean).join(" · ").slice(0, 1000),
+      route_location: [item.alignment, item.station].filter(Boolean).join(" · ").slice(0, 1000),
     } : item.values;
   }
 
@@ -307,7 +307,7 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
     try {
       const file = await request<Download>(operation, {
         ...(combined ? { installations: submitted.map(item => ({
-          name: item.name.trim() || "Guardrail", alignment: item.alignment, station: item.station, side: item.side,
+          name: item.name.trim() || "Guardrail", alignment: item.alignment, station: item.station,
           status: reviewStatus(item), values: submittedValues(item),
         })) } : { values: operation === "export_pdf" ? submittedValues(active) : values }),
         project: workspace?.projectInfo.name, project_number: workspace?.projectInfo.number,
@@ -391,8 +391,8 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
         return <li key={item.id}><button type="button" aria-current={item.id === active.id} disabled={busy}
           onClick={() => selectInstallation(item.id)}>
           <strong>{item.name}</strong>
-          <span>{[item.alignment, item.station, item.side].filter(Boolean).join(" · ")}</span>
-          <small>{status}{saved && ` · Required rail: near ${format(saved.results.B_required)} ft / Opposing ${format(saved.results.D_required)} ft`}</small>
+          <span>{[item.alignment, item.station].filter(Boolean).join(" · ")}</span>
+          <small>{status}{saved && ` · Rounded rail: near ${format(saved.results.B)} ft / Opposing ${format(saved.results.D)} ft`}</small>
         </button></li>;
       })}</ul>
       <button type="button" disabled={busy || runtime !== "ready" || !anyValid}
@@ -414,9 +414,6 @@ export default function GuardrailCalculator({ desktop, workspace }: { desktop?: 
             values: key === "station" ? { ...item.values, route_location: "" } : item.values }));
         }} />
       </label>)}
-      <label className="calculator-field"><span>Roadway side</span><select value={active.side} onChange={event => {
-        const side = event.target.value; editInstallation(item => ({ ...item, side }));
-      }}><option value="">Unspecified</option><option value="LT">LT</option><option value="RT">RT</option><option value="Both sides">Both sides</option></select></label>
       <button type="button" disabled={installations.length >= 100} onClick={() => addInstallation(true)}>Duplicate installation</button>
       <button type="button" disabled={installations.length < 2} onClick={deleteInstallation}>Delete installation</button>
     </fieldset>}
